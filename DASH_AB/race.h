@@ -20,7 +20,7 @@ const char * const PROGMEM trackName[TRACK_COUNT] = { sMESA, sNEON, sICE };
 
 struct Rival { int32_t pos; int16_t v; int16_t lat; uint8_t model; uint8_t vbase; };
 
-static Rival rivals[NUM_RIVALS];
+static Rival rivals[NUM_RIVALS + 1];
 static int32_t pPos, raceStart;
 static int16_t pV, pLat, pVl, heading;
 static uint8_t pShield, pBoost, camView, shake, finishPlace, countFrames;
@@ -59,9 +59,9 @@ static void startRace()
   raceStart = pPos;
   pV = 0; pLat = 0; pVl = 0; heading = 0;
   pShield = 100; pBoost = 255;
-  camView = 0; shake = 0; countFrames = 0; raceFrames = 0; wrecked = FALSE;
+  camView = 1; shake = 0; countFrames = 0; raceFrames = 0; wrecked = FALSE;
   const int16_t rw = roadWidth();
-  const int8_t  lane[NUM_RIVALS] = { -1, 1, 0 };
+  const int8_t  lane[3] = { -1, 1, 0 };
   for (uint8_t i = 0; i < NUM_RIVALS; i++)
   {
     rivals[i].pos = pPos + 90 + i * 85;
@@ -97,10 +97,10 @@ static void updatePlayer(bool racing)
       if (pBoost == 255 || (raceFrames & 15) == 0) playBeep(300 + pV * 4, 3);
       boosting = TRUE; vmax += vmax >> 1; pBoost -= 3;
     }
-    if (a || boosting) pV += boosting ? podAcc() * 3 : podAcc();
+    if (a || boosting) { if (pV < vmax) pV += boosting ? podAcc() * 3 : podAcc(); }   // no more gas above top speed
     else pV -= (pV >> 6) + 1;
     if (b) pV -= 4;
-    if (pV > vmax) pV -= 3;
+    if (pV > vmax) pV -= 3;                                  // after a boost the speed falls back to the top speed
     if (pV < 0) pV = 0;
     if (!boosting && pBoost < 255 && (raceFrames & 1)) pBoost++;
   }
@@ -169,24 +169,26 @@ static bool objPos(int32_t opos, int16_t lat16, int16_t hover, int16_t &X, int16
   return TRUE;
 }
 
-static void drawRivalAt(uint8_t n)
+NOINLINE static void drawRivalAt(uint8_t n)
 {
   for (uint8_t i = 0; i < NUM_RIVALS; i++)
   {
     if (segOf(rivals[i].pos) - (int16_t)roadSeg0 != n) continue;
     int16_t X, Y, Z; uint8_t yaw;
-    if (!objPos(rivals[i].pos, rivals[i].lat, 12, X, Y, Z, yaw)) continue;
-    drawModel(rivals[i].model, X, Y, Z, yaw, 0, 0, Z > 420, 16);
+    if (!objPos(rivals[i].pos, rivals[i].lat, 0, X, Y, Z, yaw)) continue;
+    planeInv = 1;
+    drawModel(rivals[i].model, X, Y, Z, yaw, 0, 0, NEAR_Z, 0);
+    planeInv = 0;
   }
 }
 
-static void drawPlayer()
+NOINLINE static void drawPlayer()
 {
   int16_t X, Y, Z; uint8_t yaw;
   if (!objPos(pPos, pLat, 12, X, Y, Z, yaw)) return;
   int16_t lean = (pVl >> 3);
   if (lean > 14) lean = 14; if (lean < -14) lean = -14;
-  drawModel(podNo, X, Y, Z, yaw + (uint8_t)(lean >> 1), (uint8_t)(-lean), 0, FALSE, 16);
+  drawModel(podNo, X, Y, Z, yaw + (uint8_t)(lean >> 1), (uint8_t)(-lean), 0, 400, 0);
   if (pV > 8)                                             // exhaust flame: two short white lines behind the pod
   {
     int16_t sx, sy;
@@ -198,18 +200,19 @@ static void drawPlayer()
 
 // the world: road, scenery, rivals ///////////////////////////////////////////
 
-static void drawWorld(int32_t cpos, int16_t camLat, int16_t camH, int16_t horizon, bool chase)
+NOINLINE static void drawWorld(int32_t cpos, int16_t camLat, int16_t camH, int16_t horizon, bool chase)
 {
   horizonY = horizon + (shake ? ((raceFrames & 1) ? 2 : -2) : 0);
-  buildRoad(cpos, camLat, camH);
-  drawSun(heading);
+  PH(2); buildRoad(cpos, camLat, camH);
+  PH(3); drawSun(heading);
+  PH(4); drawRoadPlane();
+  for (uint8_t n = 0; n < NN - 1; n++) drawStrip(n);
   for (int8_t n = NN - 2; n >= 0; n--)
   {
-    drawStrip(n);
-    drawPosts(n);
-    drawRivalAt(n);
+    PH(5); drawPosts(n);
+    PH(6); drawRivalAt(n);
   }
-  if (chase) drawPlayer();
+  PH(7); if (chase) drawPlayer();
 }
 
 static void drawBar(int16_t x, int16_t y, int16_t w, uint8_t value, uint8_t maxv)     // outline + fill
@@ -234,7 +237,7 @@ static void drawPlace(int16_t x, int16_t y, uint8_t col)
   drawText(PSTR("/4"), x + 8, y, 1, col);
 }
 
-static void drawCockpit()
+NOINLINE static void drawCockpit()
 {
   int16_t xs[8], ys[8];
   const int8_t pil[8] = { 0, 8, 5, 8, 26, 50, 0, 56 };           // the two pillars
@@ -258,18 +261,18 @@ static void drawCockpit()
   drawNum(spd, spd > 99 ? 56 : 60, 57, 1, 0, 1, TRUE);
   drawText(PSTR("LAP"), 8, 2, 1, 0); drawNum(lapOf(pPos), 22, 2, 1, 0); drawText(PSTR("/3"), 26, 2, 1, 0);
   drawTime(52, 2, 0);
-  drawPlace(100, 2, 0);
+  if (NUM_RIVALS) drawPlace(100, 2, 0);
   drawText(PSTR("SH"), 4, 57, 1, 0); rectOutline(14, 57, 20, 5, 0);
   { int16_t f = ((int16_t)pShield * 16) / 100; if (f > 0) fillRectB(16, 58, f, 3, 0); }
   drawText(PSTR("BS"), 92, 57, 1, 0); rectOutline(102, 57, 20, 5, 0);
   { int16_t f = ((int16_t)pBoost * 16) / 255; if (f > 0) fillRectB(104, 58, f, 3, 0); }
 }
 
-static void drawChaseHud()
+NOINLINE static void drawChaseHud()
 {
   fillRectB(0, 0, 34, 8, 0);
   drawText(PSTR("LAP"), 2, 1, 1, 1); drawNum(lapOf(pPos), 16, 1, 1, 1); drawText(PSTR("/3"), 20, 1, 1, 1);
-  fillRectB(98, 0, 30, 8, 0); drawPlace(100, 1, 1);
+  if (NUM_RIVALS) { fillRectB(98, 0, 30, 8, 0); drawPlace(100, 1, 1); }
   fillRectB(46, 0, 36, 8, 0); drawTime(52, 1, 1);
   fillRectB(0, 56, 50, 8, 0);
   drawNum(pV * 3, 1, 58, 1, 1, 1, TRUE);
@@ -280,15 +283,16 @@ static void drawChaseHud()
 
 static void renderRace()
 {
+  PH(1);
   if (camView == 0)
   {
     drawWorld(pPos - CHASE_BACK, (pLat >> 4) * 5 / 8, CHASE_H, CHASE_HOR, TRUE);
-    drawChaseHud();
+    PH(8); drawChaseHud();
   }
   else
   {
-    drawWorld(pPos - 60, pLat >> 4, 16, 30, FALSE);
-    drawCockpit();
+    drawWorld(pPos - 60, pLat >> 4, 12, 27, FALSE);
+    PH(8); drawCockpit();
   }
 }
 

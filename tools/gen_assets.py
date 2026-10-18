@@ -91,34 +91,68 @@ class Model:
     def fin(self, a, b, c):                  # thin double sided triangle
         self.F.append((1, [self.vi(a), self.vi(b), self.vi(c)]))
 
+def hull2d(pts):
+    """indices of the convex hull of 2D points (monotone chain)"""
+    idx = sorted(range(len(pts)), key=lambda i: pts[i])
+    def cr(o, a, b): return (pts[a][0]-pts[o][0])*(pts[b][1]-pts[o][1]) - (pts[a][1]-pts[o][1])*(pts[b][0]-pts[o][0])
+    lo = []
+    for i in idx:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], i) <= 0: lo.pop()
+        lo.append(i)
+    up = []
+    for i in reversed(idx):
+        while len(up) >= 2 and cr(up[-2], up[-1], i) <= 0: up.pop()
+        up.append(i)
+    return set(lo[:-1] + up[:-1])
+
+def finalize(m):
+    """put the outline vertices first (verts 0,1,2 stay), so a distant pod only has to move those"""
+    keep = set()
+    for a, b in ((0, 2), (1, 2), (0, 1)):
+        keep |= hull2d([(v[a], v[b]) for v in m.V])
+    order = [0, 1, 2] + sorted(i for i in keep if i > 2) + [i for i in range(len(m.V)) if i not in keep and i > 2]
+    remap = {old: new for new, old in enumerate(order)}
+    m.V = [m.V[i] for i in order]
+    m.F = [(fl, [remap[i] for i in f]) for fl, f in m.F]
+    m.NH = 3 + len([i for i in keep if i > 2])
+    return m
+
 def mirror(p): return (-p[0], p[1], p[2])
 
 MODEL_SCALE = 1.7          # pods are modelled in small numbers, this makes them bigger
 
+def thruster(s, x0, x1, ytop, ybot, zf, zr, inset=1.5):
+    """a rear engine block on side s (-1/+1): a rear face, a flat top that ends at a front edge, a sloping nose (6 points)"""
+    return [(s*x0, ybot, zr), (s*x1, ybot, zr), (s*x1, ytop, zr), (s*x0, ytop, zr),            # rear face
+            (s*(x0+inset), ytop, zf), (s*(x1-inset), ytop, zf)]                                  # front top edge
+
+def body(nose, w, zr, ytop, ztop_f, ztop_r, tw):
+    """wedge body: nose, two rear corners, and a flat top deck (3 points)"""
+    return [nose, (-w, -1, zr), (w, -1, zr), (-tw, ytop, ztop_r), (tw, ytop, ztop_r), (0, ytop, ztop_f)]
+
 def build_models():
     M = []
-    # 0  VIPER : sharp delta wedge, canopy, twin tail fins
-    m = Model('VIPER', [(0, 0, 22), (-13, -1, -14), (13, -1, -14)])
-    m.hull([(0, 0, 22), (-13, -1, -14), (13, -1, -14), (0, 4, 8), (0, 6, -10), (0, -4, -14), (0, -3, 6)])
-    m.hull([(-3, 4, 2), (3, 4, 2), (-3, 4, -6), (3, 4, -6), (0, 8, -2)])
-    m.fin((-12, 0, -8), (-13, 9, -15), (-12, 0, -15)); m.fin((12, 0, -8), (13, 9, -15), (12, 0, -15))
+    # WIPEOUT style craft: a low angular wedge body with a flat deck, two engine blocks at the rear, small nose wings.
+    # Kept to about 10 faces that can be seen at once: every face costs the Arduboy time.
+    # 0  VIPER : balanced. Pointed nose, boxy engines.
+    m = Model('VIPER', [(0, 0, 26), (-9, -1, -16), (9, -1, -16)])
+    m.hull(body((0, 0, 26), 9, -16, 4, 10, -12, 6))
+    for s in (-1, 1):
+        m.hull(thruster(s, 8, 14, 5, -2, -2, -18))
     M.append(m)
-    # 1  MANTA : wide swept wing, wing tip fins
-    m = Model('MANTA', [(0, 0, 17), (-21, -1, -10), (21, -1, -10)])
-    m.hull([(0, 0, 17), (-21, -1, -10), (21, -1, -10), (0, 0, -14), (0, 6, -4), (0, -4, -2)])
-    m.hull([(-4, 6, 0), (4, 6, 0), (-3, 5, -8), (3, 5, -8), (0, 9, -4)])
-    m.fin((-21, -1, -6), (-21, 9, -13), (-21, -1, -13)); m.fin((21, -1, -6), (21, 9, -13), (21, -1, -13))
+    # 1  MANTA : wide and low. Wide body, long flat engines, swept nose wings.
+    m = Model('MANTA', [(0, 0, 22), (-12, -1, -16), (12, -1, -16)])
+    m.hull(body((0, 0, 22), 12, -16, 3, 6, -12, 8))
+    for s in (-1, 1):
+        m.hull(thruster(s, 12, 19, 4, -2, 0, -17))
     M.append(m)
-    # 2  HORNET : needle fuselage with two side pods
-    m = Model('HORNET', [(0, 1, 25), (-4, 0, -14), (4, 0, -14)])
-    ring_f = [(-5, 4, 6), (5, 4, 6), (5, -3, 6), (-5, -3, 6)]
-    ring_r = [(-4, 3, -14), (4, 3, -14), (4, 0, -14), (-4, 0, -14)]
-    m.hull([(0, 1, 25)] + ring_f + ring_r)
-    pod = [(-9, -2, -12), (-9, 2, -12), (-16, -2, -12), (-16, 2, -12), (-12.5, 0, 9)]
-    m.hull(pod); m.hull([mirror(p) for p in pod])
-    m.fin((0, 4, -8), (0, 10, -15), (0, 4, -15))
+    # 2  HORNET : narrow and tall. Long needle nose, thin tall engines, no wings.
+    m = Model('HORNET', [(0, 1, 30), (-6, -1, -18), (6, -1, -18)])
+    m.hull(body((0, 1, 30), 6, -18, 5, 12, -14, 3.5))
+    for s in (-1, 1):
+        m.hull(thruster(s, 5, 9, 7, -3, 0, -20, 1))
     M.append(m)
-    return M
+    return [finalize(m) for m in M]
 
 def gen_models():
     M = build_models()
@@ -130,13 +164,14 @@ def gen_models():
         fl = []
         for flag, f in m.F: fl += [(flag << 4) | len(f)] + f
         s += '// %s: %d verts, %d faces\n' % (m.name, len(m.V), len(m.F))
-        s += '#define MDL%d_NV %d\n#define MDL%d_NF %d\n' % (i, len(m.V), i, len(m.F))
+        s += '#define MDL%d_NV %d\n#define MDL%d_NF %d\n#define MDL%d_NH %d\n' % (i, len(m.V), i, len(m.F), i, m.NH)
         s += 'const int8_t PROGMEM mdl%d_v[] = {%s};\n' % (i, ','.join(map(str, flat)))
         s += 'const uint8_t PROGMEM mdl%d_f[] = {%s};\n\n' % (i, ','.join(map(str, fl)))
     s += 'const int8_t * const PROGMEM mdlVerts[] = {%s};\n' % ','.join('mdl%d_v' % i for i in range(len(M)))
     s += 'const uint8_t * const PROGMEM mdlFaces[] = {%s};\n' % ','.join('mdl%d_f' % i for i in range(len(M)))
     s += 'const uint8_t PROGMEM mdlNV[] = {%s};\n' % ','.join('MDL%d_NV' % i for i in range(len(M)))
     s += 'const uint8_t PROGMEM mdlNF[] = {%s};\n' % ','.join('MDL%d_NF' % i for i in range(len(M)))
+    s += 'const uint8_t PROGMEM mdlNH[] = {%s};\n' % ','.join('MDL%d_NH' % i for i in range(len(M)))
     s += '\n#endif\n'
     return s, M
 
@@ -176,7 +211,9 @@ def gen_tracks():
 def gen_sin():
     v = [round(127*math.sin(2*math.pi*i/256)) for i in range(256)]
     return ('// generated by tools/gen_assets.py - do not edit\n#ifndef SINTAB_H\n#define SINTAB_H\n\n'
-            '// sine, 256 steps per turn, -127..127\nconst int8_t PROGMEM sinTab[256] = {\n%s};\n\n#endif\n' % wrap(v, 16))
+            '// sine, 256 steps per turn, -127..127\nconst int8_t PROGMEM sinTab[256] = {\n%s};\n\n'
+            '// 65536 / d for d = 0..128: the polygon filler multiplies by this instead of dividing\n'
+            'const uint16_t PROGMEM recipTab[129] = {\n%s};\n\n#endif\n' % (wrap(v, 16), wrap([65535 if d < 2 else min(65535, round(65536 / d)) for d in range(129)], 12)))
 
 if __name__ == '__main__':
     open(os.path.join(OUT, 'sintab.h'), 'w').write(gen_sin())

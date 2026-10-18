@@ -23,7 +23,6 @@ static void stateGameCount()
 static void stateGamePlaying()
 {
   if (arduboy.pressed(A_BUTTON) && arduboy.pressed(B_BUTTON)) { gameState = STATE_GAME_PAUSE; return; }
-  if (arduboy.justPressed(DOWN_BUTTON)) camView ^= 1;
   updatePlayer(TRUE);
   updateRivals(TRUE);
   raceFrames++;

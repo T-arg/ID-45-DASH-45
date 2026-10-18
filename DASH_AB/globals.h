@@ -10,6 +10,16 @@
 #include "models.h"
 #include "tracks.h"
 
+#define NOINLINE __attribute__((noinline))   // keeps big stack frames from piling up inside each other
+
+// profiling only (see tools): markers the cycle counter in the simulator reads
+#ifdef PROFILE
+extern volatile uint8_t dbgPh;
+#define PH(x) dbgPh = (x)
+#else
+#define PH(x)
+#endif
+
 // constants /////////////////////////////////////////////////////////////////
 
 #define FRAME_RATE                   30
@@ -28,14 +38,13 @@
 
 //title menu items
 #define MENU_PLAY                    0
-#define MENU_SDFX                    1
-#define MENU_INFO                    2
+#define MENU_INFO                    1
 
 #define FALSE                        0
 #define TRUE                         1
 
 #define LAPS                         3
-#define NUM_RIVALS                   3
+#define NUM_RIVALS                   0      // rivals are switched off for now (set to 3 to bring them back)
 #define POD_COUNT                    3
 
 // globals ///////////////////////////////////////////////////////////////////
@@ -48,9 +57,9 @@ byte menuSelection = MENU_PLAY;
 byte trackNo = 0;
 byte podNo = 0;
 
-void playBeep(uint16_t hz, byte frames)
+void playBeep(uint16_t hz, byte frames)      // sound is switched off for now
 {
-  if (arduboy.audio.enabled()) beep.tone(beep.freq(hz), frames);
+  (void)hz; (void)frames;
 }
 
 #endif

@@ -20,7 +20,8 @@ static void demoRoad(int16_t horizon, int16_t camH, bool sun = FALSE)
   int16_t weave = (int16_t)sinA((uint8_t)(menuFrame * 2)) >> 2;
   buildRoad(demoPos - 800, weave, camH);
   if (sun) drawSun(heading);
-  for (int8_t n = NN - 2; n >= 0; n--) { drawStrip(n); drawPosts(n); }
+  drawRoadPlane();
+  for (uint8_t n = 0; n < NN - 1; n++) drawStrip(n);
 }
 
 static void statePrepForMainMenu()
@@ -45,22 +46,15 @@ static void stateMenuMain()
   drawTextC(PSTR("DASH 45"), 5, 3, 1, TRUE);
   drawText(PSTR("TEAM A.R.G."), 3, 25, 1, 1);
   fillRectB(0, 52, 128, 12, 0);
-  menuWord(PSTR("PLAY"), 21, menuSelection == MENU_PLAY);
-  menuWord(arduboy.audio.enabled() ? PSTR("SND ON") : PSTR("SND OFF"), 64, menuSelection == MENU_SDFX);
-  menuWord(PSTR("INFO"), 107, menuSelection == MENU_INFO);
+  menuWord(PSTR("PLAY"), 38, menuSelection == MENU_PLAY);
+  menuWord(PSTR("INFO"), 90, menuSelection == MENU_INFO);
 
-  if (arduboy.justPressed(RIGHT_BUTTON) && menuSelection < MENU_INFO) { playBeep(500, 3); menuSelection++; }
-  if (arduboy.justPressed(LEFT_BUTTON) && menuSelection > MENU_PLAY)  { playBeep(500, 3); menuSelection--; }
+  if (arduboy.justPressed(RIGHT_BUTTON) && menuSelection < MENU_INFO) menuSelection++;
+  if (arduboy.justPressed(LEFT_BUTTON) && menuSelection > MENU_PLAY)  menuSelection--;
   if (arduboy.justPressed(A_BUTTON | B_BUTTON))
   {
-    if (menuSelection == MENU_PLAY) { playBeep(800, 5); gameState = STATE_MENU_TRACK; demoPos = (int32_t)TRACK_LEN * 256 * 2 + 30 * 256; }
-    else if (menuSelection == MENU_SDFX)
-    {
-      if (arduboy.audio.enabled()) arduboy.audio.off(); else arduboy.audio.on();
-      arduboy.audio.saveOnOff();
-      playBeep(800, 5);
-    }
-    else { playBeep(800, 5); gameState = STATE_MENU_INFO; }
+    if (menuSelection == MENU_PLAY) { gameState = STATE_MENU_TRACK; demoPos = (int32_t)TRACK_LEN * 256 * 2 + 30 * 256; }
+    else gameState = STATE_MENU_INFO;
   }
 }
 
@@ -68,7 +62,7 @@ static void stateMenuInfo()
 {
   drawTextC(PSTR("DASH 45"), 3, 2, 1, TRUE);
   drawText(PSTR("A: GAS     B: BRAKE"), 8, 18, 1, 1);
-  drawText(PSTR("UP: BOOST  DOWN: VIEW"), 8, 26, 1, 1);
+  drawText(PSTR("UP: BOOST  A+B: PAUSE"), 8, 26, 1, 1);
   drawText(PSTR("LEFT RIGHT: STEER"), 8, 34, 1, 1);
   drawText(PSTR("A AND B TOGETHER: PAUSE"), 8, 42, 1, 1);
   drawTextC(PSTR("TEAM A.R.G. 2026 JO3RI"), 56, 1, 1);
@@ -106,7 +100,7 @@ static void stateMenuPod()
     proj(((int16_t)cosA(a1) * 62) >> 7, -52, 140 + (((int16_t)sinA(a1) * 62) >> 7), sx1, sy1);
     line(sx0, sy0, sx1, sy1, 1);
   }
-  drawModel(podNo, 0, -22, 140, (uint8_t)spin, 0, 228, FALSE);
+  drawModel(podNo, -22, -26, 185, (uint8_t)spin, 0, 236, 400);
   // name and stats
   fillRectB(0, 46, 60, 18, 0);
   drawText((const char *)pgm_read_word(&podName[podNo]), 3, 50, 2, 1, TRUE);
