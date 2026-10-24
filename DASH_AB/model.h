@@ -6,8 +6,8 @@
 
 #include "road.h"
 
-#define MAX_V 30
-#define MAX_F 24
+#define MAX_V 20
+#define MAX_F 18
 #define HALO 1                      // black border around a pod, in pixels
 #define NEAR_Z 100                  // rivals further away than this are a white silhouette
 #define FAR_Z 320                   // beyond this a pod is one triangle
@@ -19,6 +19,8 @@ static uint8_t hv[MAX_V + 2];        // convex hull of the projected pod (indice
 static int16_t fZ[MAX_F];
 
 // convex hull of the projected vertices (monotone chain). The black halo of the pod is this hull, grown a bit.
+static_assert(MDL0_NV <= MAX_V && MDL1_NV <= MAX_V && MDL2_NV <= MAX_V && MDL0_NF <= MAX_F && MDL1_NF <= MAX_F && MDL2_NF <= MAX_F, "model too big");
+
 static int32_t hcross(uint8_t a, uint8_t b, uint8_t c)
 {
   return (int32_t)(msx[b] - msx[a]) * (msy[c] - msy[a]) - (int32_t)(msy[b] - msy[a]) * (msx[c] - msx[a]);

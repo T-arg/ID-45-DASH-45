@@ -3,9 +3,9 @@
 
 #include <Arduino.h>
 #include <Arduboy2.h>
-#include <Arduboy2Beep.h>
+#include "ATMconfig.h"
+#include <ATMlib.h>
 
-#include "font.h"
 #include "sintab.h"
 #include "models.h"
 #include "tracks.h"
@@ -22,13 +22,14 @@ extern volatile uint8_t dbgPh;
 
 // constants /////////////////////////////////////////////////////////////////
 
-#define FRAME_RATE                   30
+#define FRAME_RATE 30
 
 //define menu states
 #define STATE_MENU_MAIN              0
 #define STATE_MENU_INFO              1
 #define STATE_MENU_TRACK             2
 #define STATE_MENU_POD               3
+#define STATE_MENU_CONF              8
 
 //define game states
 #define STATE_GAME_COUNT             4
@@ -39,6 +40,7 @@ extern volatile uint8_t dbgPh;
 //title menu items
 #define MENU_PLAY                    0
 #define MENU_INFO                    1
+#define MENU_CONF                    2
 
 #define FALSE                        0
 #define TRUE                         1
@@ -50,7 +52,8 @@ extern volatile uint8_t dbgPh;
 // globals ///////////////////////////////////////////////////////////////////
 
 Arduboy2Base arduboy;
-BeepPin1 beep;
+ATMsynth ATM;
+// (no sound: the beeper class is left out, which also saves its timer interrupt)
 
 byte gameState = STATE_MENU_MAIN;
 byte menuSelection = MENU_PLAY;
@@ -61,5 +64,11 @@ void playBeep(uint16_t hz, byte frames)      // sound is switched off for now
 {
   (void)hz; (void)frames;
 }
+
+#ifndef GATES_ON
+#define GATES_ON TRUE        // the gates over the road (off only for the test renders)
+#endif
+
+#include "music.h"
 
 #endif

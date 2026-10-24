@@ -1,13 +1,13 @@
 #ifndef RACE_H
 #define RACE_H
 
-// The race: player physics, 3 rival pods, the two camera views and the HUD.
+// The race: player physics, 3 rival pods, the cockpit sprite.
 // Positions along the track are in 1/256 segments, sideways positions in 1/16 world units.
 
 #include "model.h"
 
 struct PodStat { uint8_t vmax, acc, hdl, arm; };
-const PodStat PROGMEM podStat[POD_COUNT] = { {70, 3, 8, 3}, {64, 4, 10, 4}, {76, 2, 6, 2} };
+const PodStat PROGMEM podStat[POD_COUNT] = { {100, 5, 8, 3}, {92, 6, 10, 4}, {108, 4, 6, 2} };
 
 const char sVIPER[]  PROGMEM = "VIPER";
 const char sMANTA[]  PROGMEM = "MANTA";
@@ -27,9 +27,6 @@ static uint8_t pShield, pBoost, camView, shake, finishPlace, countFrames;
 static uint32_t raceFrames;
 static bool wrecked;
 
-#define CHASE_BACK     960                    // camera distance behind the pod (1/256 segments)
-#define CHASE_H        66                     // camera height
-#define CHASE_HOR      8                      // row of the horizon
 #define START_BEHIND   4                      // the grid is 4 segments before the start line
 
 static inline uint8_t podVmax() { return pgm_read_byte(&podStat[podNo].vmax); }
@@ -59,7 +56,7 @@ static void startRace()
   raceStart = pPos;
   pV = 0; pLat = 0; pVl = 0; heading = 0;
   pShield = 100; pBoost = 255;
-  camView = 1; shake = 0; countFrames = 0; raceFrames = 0; wrecked = FALSE;
+  shake = 0; countFrames = 0; raceFrames = 0; wrecked = FALSE;
   const int16_t rw = roadWidth();
   const int8_t  lane[3] = { -1, 1, 0 };
   for (uint8_t i = 0; i < NUM_RIVALS; i++)
@@ -82,6 +79,11 @@ static void hitWall()
   playBeep(120, 4);
 }
 
+#ifdef AUTODRIVE
+#define UPKEY ((raceFrames % 400) > 300)
+#else
+#define UPKEY arduboy.pressed(UP_BUTTON)
+#endif
 static void updatePlayer(bool racing)
 {
   uint16_t seg = (uint16_t)segOf(pPos);
@@ -92,7 +94,10 @@ static void updatePlayer(bool racing)
   if (racing)
   {
     bool a = arduboy.pressed(A_BUTTON), b = arduboy.pressed(B_BUTTON);
-    if (arduboy.pressed(UP_BUTTON) && pBoost > 3)
+#ifdef AUTODRIVE
+    a = TRUE; b = FALSE; dir = (pLat > 160) ? -1 : ((pLat < -160) ? 1 : 0); 
+#endif
+    if (UPKEY && pBoost > 3)
     {
       if (pBoost == 255 || (raceFrames & 15) == 0) playBeep(300 + pV * 4, 3);
       boosting = TRUE; vmax += vmax >> 1; pBoost -= 3;
@@ -107,7 +112,7 @@ static void updatePlayer(bool racing)
   // steering: the road pushes the pod to the outside of every curve
   pVl += dir * podHdl();
   pVl -= pVl / 4;
-  pVl -= (int16_t)(((int32_t)cv * pV) >> 9);
+  pVl -= (int16_t)(((int32_t)cv * pV * 3) >> 11);
   pLat += pVl;
   const int16_t limit = (roadWidth() - 12) * 16;
   if (pLat > limit)  { pLat = limit;  if (pVl > 0) { pVl = -(pVl >> 1); hitWall(); } }
@@ -182,118 +187,62 @@ NOINLINE static void drawRivalAt(uint8_t n)
   }
 }
 
-NOINLINE static void drawPlayer()
-{
-  int16_t X, Y, Z; uint8_t yaw;
-  if (!objPos(pPos, pLat, 12, X, Y, Z, yaw)) return;
-  int16_t lean = (pVl >> 3);
-  if (lean > 14) lean = 14; if (lean < -14) lean = -14;
-  drawModel(podNo, X, Y, Z, yaw + (uint8_t)(lean >> 1), (uint8_t)(-lean), 0, 400, 0);
-  if (pV > 8)                                             // exhaust flame: two short white lines behind the pod
-  {
-    int16_t sx, sy;
-    proj(X, Y, Z - 24, sx, sy);
-    int16_t len = 2 + (pV >> 5) + (raceFrames & 1);
-    line(sx - 1, sy, sx - 1, sy + len, 1); line(sx + 1, sy, sx + 1, sy + len, 1);
-  }
-}
-
 // the world: road, scenery, rivals ///////////////////////////////////////////
 
-NOINLINE static void drawWorld(int32_t cpos, int16_t camLat, int16_t camH, int16_t horizon, bool chase)
+NOINLINE static void drawWorld(int32_t cpos, int16_t camLat, int16_t camH, int16_t horizon)
 {
   horizonY = horizon + (shake ? ((raceFrames & 1) ? 2 : -2) : 0);
   PH(2); buildRoad(cpos, camLat, camH);
-  PH(3); drawSun(heading);
-  PH(4); drawRoadPlane();
-  for (uint8_t n = 0; n < NN - 1; n++) drawStrip(n);
-  for (int8_t n = NN - 2; n >= 0; n--)
-  {
-    PH(5); drawPosts(n);
-    PH(6); drawRivalAt(n);
-  }
-  PH(7); if (chase) drawPlayer();
+#ifndef NOSUN
+  PH(3); drawHorizon(); drawSun(heading);
+#endif
+  PH(4); drawRoad(GATES_ON);                                          // the cones, then the road and the rings on top
+  if (NUM_RIVALS) for (int8_t n = NN - 2; n >= 0; n--) { PH(6); drawRivalAt(n); }
 }
 
-static void drawBar(int16_t x, int16_t y, int16_t w, uint8_t value, uint8_t maxv)     // outline + fill
-{
-  rectOutline(x, y, w, 4, 1);
-  int16_t f = ((int16_t)value * (w - 2)) / maxv;
-  if (f > 0) fillRectB(x + 1, y + 1, f, 2, 1);
-}
-
-static void drawTime(int16_t x, int16_t y, uint8_t col)
-{
-  uint32_t s = raceFrames / FRAME_RATE;
-  drawNum(s / 60, x, y, 1, col, 1);
-  drawChar(':', x + 4, y, 1, col, FALSE);
-  drawNum(s % 60, x + 8, y, 1, col, 2);
-}
-
-static void drawPlace(int16_t x, int16_t y, uint8_t col)
-{
-  drawChar('P', x, y, 1, col, FALSE);
-  drawNum(placeOf(), x + 4, y, 1, col);
-  drawText(PSTR("/4"), x + 8, y, 1, col);
-}
-
+// the cockpit is a sprite too: the frame (two pillars and the dash) packed as the bytes it covers, drawn over the world.
+// cockpit_pack.h: runs of {start lo, start hi, length, 1 = copy the image bytes / 2 = blend mask + image pairs}
+#include "cockpit_pack.h"
 NOINLINE static void drawCockpit()
 {
-  int16_t xs[8], ys[8];
-  const int8_t pil[8] = { 0, 8, 5, 8, 26, 50, 0, 56 };           // the two pillars
-  for (uint8_t k = 0; k < 2; k++)
+  const uint8_t *pd = cockpitData;
+  for (uint8_t k = 0; k < COCKPIT_RUNS; k++)
   {
-    for (uint8_t i = 0; i < 4; i++)
+    const uint8_t *r = &cockpitRuns[k * 4];
+    uint16_t st = pgm_read_byte(r) | ((uint16_t)pgm_read_byte(r + 1) << 8);
+    uint8_t len = pgm_read_byte(r + 2);
+    if (pgm_read_byte(r + 3) == 1) { memcpy_P(gb + st, pd, len); pd += len; }
+    else
     {
-      xs[i] = k ? 127 - pil[i * 2] : pil[i * 2];
-      ys[i] = pil[i * 2 + 1];
+      uint8_t *d = gb + st;
+      while (len--) { *d = (*d & ~pgm_read_byte(pd)) | pgm_read_byte(pd + 1); pd += 2; d++; }
     }
-    planeFill(xs, ys, 4);
   }
-  const int8_t dash[16] = { 0, 64, 0, 56, 14, 53, 40, 51, 88, 51, 114, 53, 127, 56, 127, 64 };
-  for (uint8_t i = 0; i < 8; i++) { xs[i] = (uint8_t)dash[i * 2]; ys[i] = dash[i * 2 + 1]; }
-  planeFill(xs, ys, 8);
-  const int8_t brow[12] = { 0, 0, 127, 0, 127, 5, 116, 8, 12, 8, 0, 5 };
-  for (uint8_t i = 0; i < 6; i++) { xs[i] = (uint8_t)brow[i * 2]; ys[i] = brow[i * 2 + 1]; }
-  planeFill(xs, ys, 6);
-  line(44, 54, 84, 54, 0); line(84, 54, 88, 63, 0); line(40, 63, 44, 54, 0);          // the speed panel
-  uint16_t spd = pV * 3;
-  drawNum(spd, spd > 99 ? 56 : 60, 57, 1, 0, 1, TRUE);
-  drawText(PSTR("LAP"), 8, 2, 1, 0); drawNum(lapOf(pPos), 22, 2, 1, 0); drawText(PSTR("/3"), 26, 2, 1, 0);
-  drawTime(52, 2, 0);
-  if (NUM_RIVALS) drawPlace(100, 2, 0);
-  drawText(PSTR("SH"), 4, 57, 1, 0); rectOutline(14, 57, 20, 5, 0);
-  { int16_t f = ((int16_t)pShield * 16) / 100; if (f > 0) fillRectB(16, 58, f, 3, 0); }
-  drawText(PSTR("BS"), 92, 57, 1, 0); rectOutline(102, 57, 20, 5, 0);
-  { int16_t f = ((int16_t)pBoost * 16) / 255; if (f > 0) fillRectB(104, 58, f, 3, 0); }
 }
 
-NOINLINE static void drawChaseHud()
+// the HUD: lap, time, speed, shield and boost, all sprite text. Off for now (clear view): set HUD_ON to 1 to see the placeholder.
+#ifndef HUD_ON
+#define HUD_ON 0
+#endif
+#if HUD_ON
+static void drawHud()
 {
-  fillRectB(0, 0, 34, 8, 0);
-  drawText(PSTR("LAP"), 2, 1, 1, 1); drawNum(lapOf(pPos), 16, 1, 1, 1); drawText(PSTR("/3"), 20, 1, 1, 1);
-  if (NUM_RIVALS) { fillRectB(98, 0, 30, 8, 0); drawPlace(100, 1, 1); }
-  fillRectB(46, 0, 36, 8, 0); drawTime(52, 1, 1);
-  fillRectB(0, 56, 50, 8, 0);
-  drawNum(pV * 3, 1, 58, 1, 1, 1, TRUE);
-  drawBar(16, 58, 32, pShield, 100);
-  fillRectB(94, 56, 34, 8, 0);
-  drawBar(96, 58, 30, pBoost, 255);
+  uint32_t s = raceFrames / FRAME_RATE;
+  drawText(PSTR("L"), 2, 2); drawNum(lapOf(pPos) > LAPS ? LAPS : lapOf(pPos), 6, 2); drawText(PSTR("/3"), 10, 2);
+  drawNum(s / 60, 100, 2); drawChar(':', 104, 2); drawNum(s % 60, 108, 2, 1, 2);
+  drawNum(pV, 2, 58);
 }
+#endif
 
 static void renderRace()
 {
   PH(1);
-  if (camView == 0)
-  {
-    drawWorld(pPos - CHASE_BACK, (pLat >> 4) * 5 / 8, CHASE_H, CHASE_HOR, TRUE);
-    PH(8); drawChaseHud();
-  }
-  else
-  {
-    drawWorld(pPos - 60, pLat >> 4, 12, 27, FALSE);
-    PH(8); drawCockpit();
-  }
+  drawWorld(pPos - 60, pLat >> 4, 12, 27);
+  PH(8); drawCockpit();
+#if HUD_ON
+  drawHud();
+#endif
+  PH(9);
 }
 
 #endif

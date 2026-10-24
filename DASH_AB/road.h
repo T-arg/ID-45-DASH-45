@@ -7,11 +7,11 @@
 
 #include "gfx.h"
 
-#define SEG_LEN       40            // length of a segment in world units
+#define SEG_LEN       80            // length of a segment in world units
 #define NN            14            // nodes drawn ahead
 #define FOC           110            // focal length in pixels
 #define ZNEAR         20
-#define CURVE_K       18            // curve value * CURVE_K = heading change per segment (1/65536 turn)
+#define CURVE_K       36            // curve value * CURVE_K = heading change per segment (1/65536 turn)
 
 // road half width and scenery style per track
 const uint8_t PROGMEM trkWidth[TRACK_COUNT] = { 66, 62, 58 };
@@ -22,39 +22,98 @@ const int8_t PROGMEM xFrac[4] = { -127, -103, 103, 127 };
 const int8_t PROGMEM xLift[4] = { 8, 1, 1, 8 };
 
 static int16_t horizonY = 26;
-static int8_t  rollS = 0;           // sine of the camera roll (1/128): the whole view is turned about the middle of the window
+static uint8_t trkInv = 0;          // (unused: the road is black on a black void, drawn with white lines)
+static uint8_t bankOn = 1;          // 0 in the menu: a flat road, no roll
+static int8_t  rollS = 0;
+static int16_t rotC = 128;          // corkscrew: cosine / sine (1/128) of the camera roll, the world is turned about the road's axis. 128 = no corkscrew
+static int8_t  rotS = 0;
+static int16_t rotLat = 0, rotH = 0;  // sideways offset and eye height of the camera, they are added after the turn
 #define ROLL_CY 28
-#define RAIL    9             // height of the border rail above the road edge
+#define LOOK    6             // how far the view turns into a bend (of 8: the road stays on screen in a sharp bend)
+// three zones by distance (segments ahead): close = everything, middle = the road's borders and the rings, far = only the rings
+#define CLOSE_N 7
+#define OBJ_N NF
+#define LEANMAX 20            // the lean stops here: a sharper bend leans no further (a camera rolled 30 degrees or more makes a mess of lines)
+#define LEAN    10            // how far the camera leans into a curve (eighths of the curve value; was 7)
 static uint16_t roadSeg0;           // segment (with an offset to keep it positive) of node 0
-static int16_t  nCX[NN], nCY[NN], nCZ[NN];
-static int8_t   nSn[NN], nCs[NN];
-static int8_t   nTl[NN];            // bank of the node
-static uint8_t  nTh[NN];            // heading of the node as an 8 bit angle
-static int16_t  nSX[NN][6], nSY[NN][6];       // 0..3 across the road, 4 and 5 the tops of the two border rails
+#define NF (NN + 18)                // the rings (gates) are placed along 8 more nodes beyond the end of the drawn road: only a centre point each
+static int16_t  nCX[NF], nCY[NF], nCZ[NF];
+static int8_t   nSn[NF], nCs[NF];
+static uint8_t  nRo[NF];            // corkscrew roll of the node (256 = a full turn)
+static int8_t   nTl[NF];            // bank of the node
+static uint8_t  nTh[NF];            // heading of the node as an 8 bit angle
+static int16_t  nSX[NN][4], nSY[NN][4];       // 4 points across the road (only the two borders, 0 and 3, beyond CLOSE_N)
+static int8_t   nMinY[NF];                    // the highest screen row the road nearer than node n covers: what lies lower is behind a crest
 
-static inline int8_t curvAt(uint16_t seg)
+// the track is a few keypoints {length, curve, slope}; curve and slope are interpolated linearly between them (cached per segment)
+// seg % TRACK_LEN without a division when the segment is near the one asked for last (the road is walked one segment at a time)
+static uint16_t modRaw = 0xFFFF, modVal;
+static uint16_t segMod(uint16_t seg)
 {
-  return (int8_t)pgm_read_byte(((const int8_t *)pgm_read_word(&trkCurve[trackNo])) + (seg % TRACK_LEN));
+  int16_t d = (int16_t)(seg - modRaw);
+  if (modRaw != 0xFFFF && d > -40 && d < 40)
+  {
+    int16_t v = (int16_t)modVal + d;
+    if (v < 0) v += TRACK_LEN; else if (v >= TRACK_LEN) v -= TRACK_LEN;
+    return v;
+  }
+  modRaw = seg; modVal = seg % TRACK_LEN; return modVal;
 }
-static inline int8_t slopeAt(uint16_t seg)
+static int8_t tkC, tkS; static uint16_t tkSeg = 0xFFFF; static uint8_t tkTrk = 255;
+static void evalTrack(uint16_t seg)
 {
-  return (int8_t)pgm_read_byte(((const int8_t *)pgm_read_word(&trkSlope[trackNo])) + (seg % TRACK_LEN));
+  if (seg == tkSeg && tkTrk == trackNo) return;
+  tkSeg = seg; tkTrk = trackNo;
+  uint16_t s = segMod(seg);
+  const uint8_t *first = (const uint8_t *)pgm_read_word(&trkKp[trackNo]), *p = first;
+  uint8_t n = pgm_read_byte(&trkKpN[trackNo]), l;
+  while (s >= (l = pgm_read_byte(p))) { s -= l; p += 3; n--; }
+  const uint8_t *q = (n == 1) ? first : p + 3;
+  int8_t c0 = pgm_read_byte(p + 1), h0 = pgm_read_byte(p + 2);
+  uint16_t rc = pgm_read_word(&recipTab[l]);                         // 65536 / l: a multiply instead of a division
+  tkC = c0 + (int8_t)(((int32_t)(((int16_t)((int8_t)pgm_read_byte(q + 1) - c0)) * (int16_t)s) * rc + 32768) >> 16);
+  tkS = h0 + (int8_t)(((int32_t)(((int16_t)((int8_t)pgm_read_byte(q + 2) - h0)) * (int16_t)s) * rc + 32768) >> 16);
+}
+static inline int8_t curvAt(uint16_t seg) { evalTrack(seg); return tkC; }
+static inline int8_t slopeAt(uint16_t seg) { evalTrack(seg); return tkS; }
+// the corkscrew: the road rolls once around its own axis over len segments, starting at seg start (3 bytes per track: start / 2, length, swing radius)
+static const uint8_t *objBase; static uint8_t objCnt;
+static uint16_t ckSt, ckEn; static uint8_t ckL; static int16_t ckR;   // ckR: the corkscrew turns about an axis this far above the road (set per track, the road swings round it like a helix)
+static uint8_t rollAt(uint16_t seg)
+{
+  uint16_t s = seg;                                                  // seg is already reduced a little below 2 * TRACK_LEN by the caller
+  if (s >= TRACK_LEN) s -= TRACK_LEN;
+  if (s < ckSt || s >= ckEn) return 0;                               // (cheap: most of the road is not a corkscrew)
+  uint16_t u = ((s - ckSt) << 8) / ckL;                              // 0..255 along the corkscrew, eased in and out
+  return (uint8_t)(((uint32_t)u * u * (768 - 2 * u)) >> 16);
 }
 static inline int16_t roadWidth() { return pgm_read_byte(&trkWidth[trackNo]); }
 
-static inline void proj(int16_t X, int16_t Y, int16_t Z, int16_t &sx, int16_t &sy)
+static inline uint16_t invZ(int16_t Z)                              // FOC * 256 / Z from the 65536 / d table (recipTab): no division
 {
   if (Z < ZNEAR) Z = ZNEAR;
-  uint16_t inv = (uint16_t)(FOC * 256) / (uint16_t)Z;
+  uint16_t a, b; uint8_t f, sh;
+  if (Z < 128) return (uint16_t)(((uint32_t)FOC * pgm_read_word(&recipTab[Z])) >> 8);     // exact for every Z up to 127
+  if (Z > 2032) Z = 2032;
+  uint8_t d = Z >> 4; f = Z & 15;                                    // beyond: every 16th, interpolated
+  a = pgm_read_word(&recipTab[d]); b = pgm_read_word(&recipTab[d + 1]);
+  a -= (uint16_t)(((uint32_t)(a - b) * f) >> 7);
+  return (uint16_t)(((uint32_t)FOC * a) >> 12);
+}
+static inline void projI(int16_t X, int16_t Y, uint16_t inv, int16_t &sx, int16_t &sy)
+{
   sx = 64 + (int16_t)(((int32_t)X * inv) >> 8);
   sy = horizonY - (int16_t)(((int32_t)Y * inv) >> 8);
   if (rollS)
   {
     int16_t dx = sx - 64, dy = sy - ROLL_CY;
-    sx += (int16_t)((dy * rollS) >> 7);                                  // the horizon rises on the side of the curve
-    sy -= (int16_t)((dx * rollS) >> 7);
+    sx += (int16_t)(((int32_t)dy * rollS) >> 7);                         // the horizon rises on the side of the curve (32 bit: a point near the
+    sy -= (int16_t)(((int32_t)dx * rollS) >> 7);                         // camera is far off screen and 16 bit would overflow and wrap)
   }
 }
+static inline void proj(int16_t X, int16_t Y, int16_t Z, int16_t &sx, int16_t &sy) { projI(X, Y, invZ(Z), sx, sy); }
+
+static inline int8_t leanOf(int8_t cv) { int16_t l = ((int16_t)cv * LEAN) >> 3; return l > LEANMAX ? LEANMAX : (l < -LEANMAX ? -LEANMAX : (int8_t)l); }
 
 // The camera works like the mockup's: it sits on the road, looks along the road (pitch follows the slope under it,
 // the heading follows the curve) and rolls with the bank of the road. The road is banked by the same angle, so the
@@ -67,19 +126,43 @@ static int8_t sinI(uint16_t t)
   return s0 + (int8_t)(((int16_t)(s1 - s0) * f) >> 8);
 }
 
+// the corkscrew turns the world about the road's axis (the camera rolls with the road, so the road under it stays level)
+static inline void rotW(int16_t &X, int16_t &Y)
+{
+  int32_t xa = X + rotLat, ya = Y + rotH;
+  X = (int16_t)((xa * rotC - ya * rotS) >> 7) - rotLat;
+  Y = (int16_t)((ya * rotC + xa * rotS) >> 7) - rotH;
+}
+
 // cpos: camera position along the track in 1/256 segments. camLat: sideways offset of the camera, camH: eye height
+static int16_t lookYaw;
 static void buildRoad(int32_t cpos, int16_t camLat, int16_t camH)
 {
   uint16_t seg = (uint16_t)((int16_t)(cpos >> 8) + TRACK_LEN * 4);
   uint8_t fr = cpos & 255;
   int16_t rw = roadWidth();
-  int8_t cvA = curvAt(seg), cvB = curvAt(seg + 1), slA = slopeAt(seg), slB = slopeAt(seg + 1);
-  rollS = (int8_t)((((int16_t)cvA * 7) >> 3) + (((int16_t)(cvB - cvA) * 7 * fr) >> 11));          // bank under the camera
+  ckSt = (uint16_t)pgm_read_byte(&trkCork[trackNo * 3]) * 2; ckL = pgm_read_byte(&trkCork[trackNo * 3 + 1]); ckR = pgm_read_byte(&trkCork[trackNo * 3 + 2]); ckEn = ckL ? ckSt + ckL : 0;
+  { objBase = trkObj; for (uint8_t t = 0; t < trackNo; t++) objBase += 7 * (uint16_t)pgm_read_byte(&trkObjN[t]); objCnt = pgm_read_byte(&trkObjN[trackNo]); }
+  int8_t cvA = curvAt(seg), slA = slopeAt(seg), cvB = curvAt(seg + 1), slB = slopeAt(seg + 1);
   int16_t pitch16 = (int16_t)slA * 16 + (((int16_t)(slB - slA) * fr) >> 4);                         // slope under the camera, 1/16 units per segment
-  int16_t th = -(int16_t)(((int32_t)cvA * CURVE_K * fr) >> 8);          // the camera follows the tangent
+  int8_t cvC = curvAt(seg + 2);
+  lookYaw = (int16_t)((((int32_t)(cvA + cvB) * (256 - fr) + (int32_t)(cvB + cvC) * fr) * (CURVE_K * LOOK)) >> 12);   // the view turns into the bend ahead
+  int16_t th = -(int16_t)(((int32_t)cvA * CURVE_K * fr) >> 8) - lookYaw;          // the camera follows the tangent, turned a little into the bend
   int16_t cx = -camLat;
+  uint8_t cro = 0;
+  if (bankOn)
+  {
+    uint16_t sm = segMod(seg);
+    uint8_t rA = rollAt(sm), rB = rollAt(sm + 1);
+    cro = rA + (uint8_t)(((int16_t)(int8_t)(rB - rA) * fr) >> 8);
+  }
+  rotC = 128;
+  rollS = bankOn ? (int8_t)(leanOf(cvA) + (int16_t)(((int16_t)(leanOf(cvB) - leanOf(cvA)) * fr) >> 8)) : 0;          // bank under the camera
+  int16_t ckDX = 0, ckDY = 0;
+  if (cro) { rotS = sinI((uint16_t)cro << 8); rotC = sinI(((uint16_t)cro << 8) + 16384); rotLat = camLat; rotH = camH; ckDX = -(((int16_t)ckR * rotS) >> 7); ckDY = ((int16_t)ckR * (127 - rotC)) >> 7; }
   int16_t cz = -(int16_t)(((int16_t)fr * SEG_LEN) >> 8);
-  int16_t cy16 = -(camH << 4) - (int16_t)(((int16_t)slA * fr) >> 4);
+  // the camera sits camH above the banked road surface at its own sideways position
+  int16_t cy16 = -(camH << 4) - (int16_t)(((int16_t)slA * fr) >> 4) + (int16_t)((((int16_t)rollS * camLat) >> 7) << 4);
   {                                                                      // step to the first node ahead of the camera
     cx += (sinI((uint16_t)th) * SEG_LEN) >> 7;
     cz += (sinI((uint16_t)th + 16384) * SEG_LEN) >> 7;
@@ -88,40 +171,47 @@ static void buildRoad(int32_t cpos, int16_t camLat, int16_t camH)
     seg++;
   }
   roadSeg0 = seg;
-  int16_t rX[2][6], rY[2][6], rZ[2][6];
-  for (uint8_t i = 0; i < NN; i++)
+  uint16_t sm0 = segMod(seg);
+  for (uint8_t i = 0; i < NF; i++)
   {
     int8_t cv = curvAt(seg + i), sl = slopeAt(seg + i);
     uint8_t a = (uint8_t)((uint16_t)th >> 8);
     int8_t s = sinI((uint16_t)th), c = sinI((uint16_t)th + 16384);
-    int8_t tilt = (int8_t)(((int16_t)cv * 7) >> 3);                     // bank of this node
+    int8_t tilt = bankOn ? leanOf(cv) : 0;                     // bank of this node
+    uint8_t ro = bankOn ? rollAt(sm0 + i) : 0;
+    int8_t sr = 0, cr = 127;
+    if (ro) { sr = sinI((uint16_t)ro << 8); cr = sinI(((uint16_t)ro << 8) + 16384); int16_t t2 = (int16_t)tilt + sr; tilt = t2 > 127 ? 127 : (t2 < -127 ? -127 : t2); }
+    nRo[i] = ro;
     int16_t bank = (int16_t)(((int16_t)tilt * rw) >> 7);                // height difference between the centre and an edge
-    int16_t cy = (cy16 >> 4) - (int16_t)(((int32_t)pitch16 * cz * 51) >> 15);   // the view is pitched along the road under the camera
-    nCX[i] = cx; nCY[i] = cy; nCZ[i] = cz; nSn[i] = s; nCs[i] = c; nTh[i] = a; nTl[i] = tilt;
-    for (uint8_t j = 0; j < 6; j++)
+    int16_t cy = (cy16 >> 4) - (int16_t)(((int32_t)pitch16 * cz * 26) >> 15);   // the view is pitched along the road under the camera
+    int16_t ncx = cx, ncz = cz;
+    if (ro | cro)                                                       // corkscrew: the road centre swings round the axis above the road (relative to the camera's own place on it)
     {
-      uint8_t jj = (j < 4) ? j : (j == 4 ? 0 : 3);                     // 4 and 5: the rails above the two edges
+      int16_t dxo = -(((int16_t)ckR * sr) >> 7);
+      cy += (((int16_t)ckR * (127 - cr)) >> 7) - ckDY;
+      ncx += ((c * dxo) >> 7) - ckDX; ncz -= (s * dxo) >> 7;
+    }
+    nCX[i] = ncx; nCY[i] = cy; nCZ[i] = ncz; nSn[i] = s; nCs[i] = c; nTh[i] = a; nTl[i] = tilt;
+    if (i < NN)
+    {
+    uint16_t inv0 = invZ(ncz);                                          // one perspective factor per node: the points across the road share its depth
+    for (uint8_t j = 0; j < 4; j += (i <= CLOSE_N ? 1 : 3))              // the far road is only drawn with its two borders
+    {
+      uint8_t jj = j;
       int16_t xf = (int16_t)((int8_t)pgm_read_byte(&xFrac[jj]));
       int16_t fj = xf * rw >> 7;
-      int16_t X = cx + ((c * fj) >> 7);
-      int16_t Z = cz - ((s * fj) >> 7);
-      int16_t Y = cy + (((int16_t)((int8_t)pgm_read_byte(&xLift[jj])) * 56) >> 6) + (j >= 4 ? RAIL : 0) - ((bank * xf) >> 7);
-      if (i < 2) { rX[i][j] = X; rY[i][j] = Y; rZ[i][j] = Z; }
-      proj(X, Y, Z, nSX[i][j], nSY[i][j]);
+      if (ro) fj = (fj * cr) >> 7;
+      int16_t X = ncx + ((c * fj) >> 7);
+      int16_t Y = cy + (((int16_t)((int8_t)pgm_read_byte(&xLift[jj])) * 56) >> 6) - ((bank * xf) >> 7);
+      if (rotC != 128) rotW(X, Y);
+      projI(X, Y, inv0, nSX[i][j], nSY[i][j]);
+    }
     }
     cx += (s * SEG_LEN) >> 7;
     cz += (c * SEG_LEN) >> 7;
     cy16 += (int16_t)sl * 16;
     th += (int16_t)cv * CURVE_K;
   }
-  for (uint8_t j = 0; j < 6; j++)                                         // cut the first segment at the near plane
-    if (rZ[0][j] < ZNEAR && rZ[1][j] > ZNEAR)
-    {
-      int16_t t = (int16_t)((((int32_t)(ZNEAR - rZ[0][j])) << 8) / (rZ[1][j] - rZ[0][j]));
-      int16_t X = rX[0][j] + (int16_t)(((int32_t)(rX[1][j] - rX[0][j]) * t) >> 8);
-      int16_t Y = rY[0][j] + (int16_t)(((int32_t)(rY[1][j] - rY[0][j]) * t) >> 8);
-      proj(X, Y, ZNEAR, nSX[0][j], nSY[0][j]);
-    }
 }
 
 // The road is ONE white plane: the outline of the whole ribbon (left edge near to far, right edge far to near).
@@ -133,81 +223,103 @@ static uint8_t firstNode()                                           // first no
   return n;
 }
 
-NOINLINE static void drawRoadPlane()
-{
-  int16_t xs[2 * NN + 2], ys[2 * NN + 2];
-  uint8_t n0 = firstNode(), k = 0;
-  for (uint8_t i = n0; i < NN; i++) { xs[k] = nSX[i][0]; ys[k] = nSY[i][0]; k++; }
-  for (uint8_t i = NN; i > n0; i--) { xs[k] = nSX[i - 1][3]; ys[k] = nSY[i - 1][3]; k++; }
-  xs[k] = nSX[n0][2]; ys[k] = nSY[n0][2]; k++;                       // the near end follows the arc of the road
-  xs[k] = nSX[n0][1]; ys[k] = nSY[n0][1]; k++;
-  polyFill(xs, ys, k, 1);
-}
+#ifndef PLANE_CH
+#define PLANE_CH 3
+#endif
 
-// black lines on the plane for the segment between node n and n+1: the two rails, the two lane lines where the
-// curve starts, a dashed center line and a rare line across
+// white lines on the black road for the segment between node n and n+1: the 4 lines along it and the lines across
 static void drawStrip(uint8_t n)
 {
   if (nCZ[n + 1] < 40) return;
+  if (nSY[n + 1][0] >= nMinY[n + 1] + 2 && nSY[n + 1][3] >= nMinY[n + 1] + 2) return;   // behind a crest (a little slack: a gap in the road is worse than a line too many)
+  if (n >= CLOSE_N)                                                   // middle zone: just the two borders
+  {
+    line(nSX[n][0], nSY[n][0], nSX[n + 1][0], nSY[n + 1][0], 1);
+    line(nSX[n][3], nSY[n][3], nSX[n + 1][3], nSY[n + 1][3], 1);
+    return;
+  }
   uint16_t seg = roadSeg0 + n;
   for (uint8_t j = 0; j < 4; j++)
-    line(nSX[n][j], nSY[n][j], nSX[n + 1][j], nSY[n + 1][j], 0);
-  for (uint8_t j = 4; j < 6; j++)                                     // the border rails: white lines above the edges
     line(nSX[n][j], nSY[n][j], nSX[n + 1][j], nSY[n + 1][j], 1);
-  if (!(seg & 3))                                                     // and a post every 4th segment
-  {
-    line(nSX[n][0], nSY[n][0], nSX[n][4], nSY[n][4], 1);
-    line(nSX[n][3], nSY[n][3], nSX[n][5], nSY[n][5], 1);
-  }
-  if (!(seg & 1))                                                     // dashed center line
-    line((nSX[n][1] + nSX[n][2]) >> 1, (nSY[n][1] + nSY[n][2]) >> 1,
-         (nSX[n + 1][1] + nSX[n + 1][2]) >> 1, (nSY[n + 1][1] + nSY[n + 1][2]) >> 1, 0);
-  if (nCZ[n] < 210 || ((seg & 1) == 0 && nCZ[n] < 330))             // lines across: every segment when near, every 2nd further out
-    for (uint8_t j = 0; j < 3; j++) line(nSX[n][j], nSY[n][j], nSX[n][j + 1], nSY[n][j + 1], 0);
-  if ((seg % TRACK_LEN) == 0)                                         // the start / finish line: double
-  {
+  uint8_t f = n + 1;                                                  // the lines across sit on the far end of the strip, so the piece of road
+  uint16_t sf = seg + 1;                                              // drawn after this one cannot paint over them
+  if (nCZ[f] < 420 || (sf & 1) == 0)                                  // every segment when near, every 2nd further out
+    for (uint8_t j = 0; j < 3; j++) line(nSX[f][j], nSY[f][j], nSX[f][j + 1], nSY[f][j + 1], 1);
+  if (!(sf & 3) && segMod(sf) == 0)                                          // the start / finish line: double
     for (uint8_t j = 0; j < 3; j++)
     {
-      line(nSX[n][j], nSY[n][j], nSX[n][j + 1], nSY[n][j + 1], 0);
-      line(nSX[n][j], nSY[n][j] - 1, nSX[n][j + 1], nSY[n][j + 1] - 1, 0);
+      line(nSX[f][j], nSY[f][j], nSX[f][j + 1], nSY[f][j + 1], 1);
+      line(nSX[f][j], nSY[f][j] - 1, nSX[f][j + 1], nSY[f][j + 1] - 1, 1);
     }
-  }
 }
 
-// a point beside the road at node n: lateral offset lat, height h above the road
-static void sidePoint(uint8_t n, int16_t lat, int16_t h, int16_t &sx, int16_t &sy, int16_t &z)
+// a point beside / above / ahead of a base point (the road's centre at node n, or the plain below it), in the node's frame, projected;
+// false when it is nearer than minZ
+static bool scPoint(uint8_t n, int16_t bx, int16_t by, int16_t bz, int16_t lat, int16_t fwd, int16_t h, int16_t minZ, int16_t &sx, int16_t &sy)
 {
-  int16_t X = nCX[n] + ((nCs[n] * lat) >> 7);
-  int16_t Z = nCZ[n] - ((nSn[n] * lat) >> 7);
-  proj(X, nCY[n] + h - (int16_t)(((int16_t)nTl[n] * lat) >> 7), Z, sx, sy);
-  z = Z;
+  int16_t X = bx + (int16_t)(((int32_t)nCs[n] * lat) >> 7) + ((nSn[n] * fwd) >> 7);
+  int16_t Z = bz - (int16_t)(((int32_t)nSn[n] * lat) >> 7) + ((nCs[n] * fwd) >> 7);
+  int16_t Y = by + h;
+  if (Z < minZ) return false;
+  if (rotC != 128) rotW(X, Y);
+  proj(X, Y, Z, sx, sy);
+  return true;
 }
 
-// gates over the road, every 8th segment: two posts at the road edge and a banner across, with lettering on it
+// gates over the road, every 4th segment: a ring around the track (a circle in the plane across the road).
+// The start / finish gate has two rings.
 NOINLINE static void drawPosts(uint8_t n)
 {
   uint16_t seg = roadSeg0 + n;
   if (nCZ[n] < 40) return;
-  bool start = (seg % TRACK_LEN) == 0;
-  if (!start && (seg & 7)) return;
-  int16_t off = roadWidth() + 4;
-  int16_t h = 44, hb = start ? 62 : 58;                         // banner bottom and top
-  int16_t x0, y0, x1, y1, z, tlx, tly, trx, _try;
-  sidePoint(n, -off, 0, x0, y0, z);   sidePoint(n, -off, hb, tlx, tly, z);
-  sidePoint(n,  off, 0, x1, y1, z);   sidePoint(n,  off, hb, trx, _try, z);
-  bool thick = z < 220;
-  line(x0, y0, tlx, tly, 1);  line(x1, y1, trx, _try, 1);
-  if (thick) { line(x0 + 1, y0, tlx + 1, tly, 1); line(x1 + 1, y1, trx + 1, _try, 1); }
-  int16_t bx[4], by[4], bz;                                       // the banner: a white plane with a black frame
-  sidePoint(n, -off, hb, bx[0], by[0], bz);  sidePoint(n, off, hb, bx[1], by[1], bz);
-  sidePoint(n, off, h, bx[2], by[2], bz);    sidePoint(n, -off, h, bx[3], by[3], bz);
-  planeFill(bx, by, 4);
-  int16_t w = bx[1] - bx[0], hp = by[3] - by[0];
-  if (w >= 44 && hp >= 9)                                         // lettering when the banner is big enough
+  bool start = false;
+  if (!(seg & 3)) start = segMod(seg) == 0;
+  if (!start && (seg & 3)) return;
+  if (rotC == 128)                                                    // the top of the ring behind a crest: not drawn at all
   {
-    int16_t cx = (bx[0] + bx[1]) >> 1, ty = by[0] + ((hp - 5) >> 1);
-    if (start) drawText(PSTR("DASH 45"), cx - 14, ty, 1, 0);
-    else { drawText(PSTR("SECTOR"), cx - 14, ty, 1, 0); drawNum(((seg >> 3) % 3) + 1, cx + 12, ty, 1, 0); }
+    int16_t ax, ay;
+    if (scPoint(n, nCX[n], nCY[n], nCZ[n], 0, 0, roadWidth() + 4, 70, ax, ay) && ay >= nMinY[n]) return;
+  }
+  const bool flat = (rotC == 128) && !nRo[n];                         // normal road: a ring is just a scaled circle on the screen (no 3D per point)
+  uint16_t inv = 0; int16_t csx = 0, csy = 0, h3 = 0;
+  if (flat)
+  {
+    if (nCZ[n] < 70) return;
+    inv = invZ(nCZ[n]); projI(nCX[n], nCY[n], inv, csx, csy); h3 = (3 * inv) >> 8;
+  }
+  for (uint8_t r = 0; r < (start ? 2 : 1); r++)
+  {
+    int16_t rad = roadWidth() + 1 - r * 7;
+    int16_t px = 0, py = 0, sx, sy;
+    bool have = false;
+    int16_t step = nCZ[n] > 500 ? 32 : (nCZ[n] > 250 ? 16 : 12);      // fewer points for a far (small) ring
+    for (int16_t a = 0;; a += step)                                  // the upper half of a circle: it ends where it meets the road border
+    {
+      if (a > 128) a = 128;
+      bool ok;
+      if (flat)
+      {
+        int16_t rpx = (int16_t)(((int32_t)rad * inv) >> 8);              // the radius in pixels
+        int16_t latp = (int16_t)(((int32_t)cosA((uint8_t)a) * rpx) >> 7);
+        int16_t ox = (int16_t)(((int32_t)latp * nCs[n]) >> 7);                               // the ring is squashed when the road turns away
+        int16_t oy = (int16_t)(((int32_t)nTl[n] * latp) >> 7) - (int16_t)(((int32_t)sinA((uint8_t)a) * rpx) >> 7) - h3;
+        if (rollS) { int16_t t = ox + (int16_t)(((int32_t)oy * rollS) >> 7); oy -= (int16_t)(((int32_t)ox * rollS) >> 7); ox = t; }
+        sx = csx + ox; sy = csy + oy; ok = true;
+      }
+      else
+      {
+        int16_t lat = (int16_t)(((int16_t)cosA((uint8_t)(a - nRo[n])) * rad) >> 7);
+        int16_t h   = (int16_t)(((int16_t)sinA((uint8_t)(a - nRo[n])) * rad) >> 7) + 3;
+        ok = scPoint(n, nCX[n], nCY[n], nCZ[n], lat, 0, h - (nRo[n] ? 0 : (int16_t)(((int16_t)nTl[n] * lat) >> 7)), 70, sx, sy);   // a ring that close is around the camera: skip it
+      }
+      if (have && ok)
+      {
+        line(px, py, sx, sy, 1);
+        if (nCZ[n] < 440) line(px + 1, py, sx + 1, sy, 1);         // thicker when near
+      }
+      px = sx; py = sy; have = ok;
+      if (a == 128) break;
+    }
   }
 }
 
@@ -215,10 +327,16 @@ NOINLINE static void drawPosts(uint8_t n)
 #define SUN_ANGLE 5000
 static void drawSun(int16_t heading)
 {
-  int16_t rel = (int16_t)(SUN_ANGLE - heading);
+  int16_t rel = (int16_t)(SUN_ANGLE - heading - lookYaw);
   if (rel > 14000 || rel < -14000) return;
   int16_t sx = 64 + (int16_t)(((int32_t)rel * 43) >> 12);
   int16_t sy = horizonY - 5;
+  if (rotC != 128)                                                    // corkscrew: the sun turns with the horizon (a far point, 5 pixels above it)
+  {
+    int16_t X = (sx - 64) * 18, Y = 92;
+    rotW(X, Y);
+    proj(X, Y, 2032, sx, sy);
+  }
   for (int8_t dx = -9; dx <= 9; dx++)
   {
     int16_t h2 = 81 - dx * dx, h = 0;
@@ -226,12 +344,116 @@ static void drawSun(int16_t heading)
     int16_t x = sx + dx;
     if (x < 0 || x > 127) continue;
     int16_t y0 = sy - h, y1 = sy + h;
-    if (y1 > horizonY + 1) y1 = horizonY + 1;
+    if (y1 > sy + 6) y1 = sy + 6;
     if (y0 < 0) y0 = 0;
     if (y1 > 63) y1 = 63;
     if (y0 <= y1) colFill(x, y0, y1, 1);
   }
   for (int8_t k = 2; k <= 8; k += 3) line(sx - 10, sy + k, sx + 10, sy + k, 0);
+}
+
+
+// scenery: tetrahedra standing on the plain (the "earth", a huge flat plain below the track). Each one is stored as
+// {segment, lat/4, fwd, half size, height/4, yaw, plain level below that segment} (tracks.h, made by the editor).
+static uint8_t scN;                                                   // the node the cone stands at
+static void scFace(const int16_t *xs, const int16_t *ys)
+{
+  polyFill(xs, ys, 3, 0);                                             // a black face hides what is behind it; only its two edges to the top are drawn
+  if (scN == 0) { line(xs[1], ys[1], xs[2], ys[2], 1); line(xs[2], ys[2], xs[0], ys[0], 1); return; }
+  // the road in front of the cone: its two borders from the car out to the cone's node, closed below the screen (the nearest node lies under it)
+  uint8_t qn = scN < NN ? scN : NN - 1;                                  // the road is only drawn out to node NN - 1
+  int16_t xmin = nSX[0][0] < nSX[0][3] ? nSX[0][0] : nSX[0][3], xmax = nSX[0][0] < nSX[0][3] ? nSX[0][3] : nSX[0][0];
+  for (uint8_t q = 1; q <= qn; q++)
+  {
+    if (nSX[q][0] < xmin) xmin = nSX[q][0];
+    if (nSX[q][3] > xmax) xmax = nSX[q][3];
+    if (nSX[q][3] < xmin) xmin = nSX[q][3];
+    if (nSX[q][0] > xmax) xmax = nSX[q][0];
+  }
+  if (!colsBegin(xmin, xmax)) { line(xs[1], ys[1], xs[2], ys[2], 1); line(xs[2], ys[2], xs[0], ys[0], 1); return; }
+  for (uint8_t q = qn; q > 1; q--) { colsEdge(nSX[q][0], nSY[q][0], nSX[q - 1][0], nSY[q - 1][0]); colsEdge(nSX[q][3], nSY[q][3], nSX[q - 1][3], nSY[q - 1][3]); }
+  colsEdge(nSX[1][0], nSY[1][0], nSX[0][0], 70); colsEdge(nSX[0][0], 70, nSX[0][3], 70); colsEdge(nSX[0][3], 70, nSX[1][3], nSY[1][3]);
+  lineMasked(xs[1], ys[1], xs[2], ys[2], pcMin, pcMax); lineMasked(xs[2], ys[2], xs[0], ys[0], pcMin, pcMax);
+}
+
+NOINLINE static bool drawScenery(uint8_t n)
+{
+  bool drawn = false;
+  scN = n;
+  uint16_t m = segMod(roadSeg0 + n);
+  if (m & 1) return false;                                             // objects belong to even segments
+  uint8_t m2 = m >> 1;
+  const uint8_t *p = objBase;
+  int16_t bx = 0, by = 0, bz = 0;
+  bool have = false;
+  for (uint8_t k = 0; k < objCnt; k++, p += 7)
+  {
+    if (pgm_read_byte(p) != m2) continue;
+    if (!have)
+    {
+      have = true; bx = nCX[n]; by = nCY[n]; bz = nCZ[n];
+      uint8_t ro = nRo[n];
+      if (ro)                                                          // the node was swung round the corkscrew axis: the scenery stays on the plain
+      {
+        int8_t sr = sinI((uint16_t)ro << 8), cr = sinI(((uint16_t)ro << 8) + 16384);
+        int16_t dxo = -(((int16_t)ckR * sr) >> 7);
+        bx -= (nCs[n] * dxo) >> 7; bz += (nSn[n] * dxo) >> 7; by -= ((int16_t)ckR * (127 - cr)) >> 7;
+      }
+    }
+    int16_t lat = (int16_t)((int8_t)pgm_read_byte(p + 1)) * 4, fwd = (int8_t)pgm_read_byte(p + 2);
+    int16_t half = pgm_read_byte(p + 3), H = (int16_t)pgm_read_byte(p + 4) * 4;
+    uint8_t yaw = pgm_read_byte(p + 5);
+    int16_t gy = by + (int16_t)(int8_t)pgm_read_byte(p + 6) * 8;                   // the plain below this part of the track
+    int16_t xs[4], ys[4];
+    uint8_t i;
+    for (i = 0; i < 4; i++)                                            // the 3 base corners on the plain, then the top
+    {
+      uint8_t ang = yaw + i * 85;
+      int16_t r = (i < 3) ? half : 0;
+      if (!scPoint(n, bx, gy, bz, lat + ((cosA(ang) * r) >> 7), fwd + ((sinA(ang) * r) >> 7), (i < 3) ? 0 : H, 50, xs[i], ys[i])) break;
+    }
+    if (i < 4) continue;                                               // too close to the camera
+    if (ys[3] >= nMinY[n]) continue;                                    // behind a crest
+    for (uint8_t i = 0; i < 3; i++)                                   // the sides that face the camera (the base is under the plain's eye: never seen)
+    {
+      uint8_t j = (i == 2) ? 0 : i + 1;
+      int16_t px[3] = { xs[i], xs[j], xs[3] }, py[3] = { ys[i], ys[j], ys[3] };
+      int32_t cr2 = (int32_t)(px[1] - px[0]) * (py[2] - py[1]) - (int32_t)(py[1] - py[0]) * (px[2] - px[1]);
+      if (cr2 > 0) { scFace(px, py); drawn = true; }
+    }
+  }
+  return drawn;
+}
+
+// the horizon of the plain: the line of the eye level, it tilts with the lean and rolls with the corkscrew
+static void drawHorizon()
+{
+  int16_t X0 = -1400, Y0 = 0, X1 = 1400, Y1 = 0, a, b, c, d;
+  if (rotC != 128) { rotW(X0, Y0); rotW(X1, Y1); }
+  proj(X0, Y0, 2032, a, b); proj(X1, Y1, 2032, c, d);
+  line(a, b, c, d, 1);
+}
+
+// The whole road, far to near: only lines. A hill hides what is behind its crest: nMinY[n] is the highest row the road
+// nearer than node n reaches, and anything whose top lies lower than that is not drawn.
+NOINLINE static void drawRoad(bool gates = TRUE)
+{
+  uint8_t n0 = firstNode();
+  int16_t m = 100;
+  for (uint8_t n = 0; n < NF; n++)
+  {
+    nMinY[n] = (rotC == 128) ? (int8_t)(m < -100 ? -100 : m) : 127;                                // (a rolled camera: nothing is hidden)
+    int16_t t, sx;
+    if (n < NN) t = (n <= CLOSE_N) ? nSY[n][1] : nSY[n][0];                                         // the middle of the road: its edges sit higher than that on the screen (the road is a trough), which is not a crest
+    else proj(nCX[n], nCY[n], nCZ[n], sx, t);
+    if (nCZ[n] >= 40 && t < m) m = t;
+  }
+  if (gates) for (int8_t n = OBJ_N - 1; n >= (int8_t)n0; n--) { PH(6); drawScenery(n); }       // all the cones first,
+  for (int8_t n = NF - 1; n >= (int8_t)n0; n--)                                    // then the road and the rings on top
+  {
+    PH(7); if (n < NN - 1) drawStrip(n);
+    PH(5); if (gates) drawPosts(n);
+  }
 }
 
 #endif
