@@ -53,8 +53,17 @@ void setup()
   trackNo = DRVTRK; podNo = 0;
 #endif
 #ifndef MENUTEST
-  startRace(); gameState = STATE_GAME_PLAYING; raceFrames = 100;
+#ifdef PLAYFIRST
+  ATM.play(dashTitle); musicNow = 1;
 #endif
+  startRace();
+#ifndef COUNTTEST
+  gameState = STATE_GAME_PLAYING; raceFrames = 100;
+#endif
+#endif
+#endif
+#ifdef MENUSTATE
+  gameState = MENUSTATE;
 #endif
 #ifdef SWEEP
   trackNo = SWEEP; startRace();
@@ -75,7 +84,11 @@ void loop() {
 #ifdef PROFILE
   dbgS++;
 #ifndef AUTODRIVE
+#ifdef STILL
+  pV = 0; pVl = 0;
+#else
   pV = 55; pVl = 0;
+#endif
 #endif
 #endif
   arduboy.clear();

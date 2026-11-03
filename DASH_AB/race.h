@@ -23,7 +23,7 @@ struct Rival { int32_t pos; int16_t v; int16_t lat; uint8_t model; uint8_t vbase
 static Rival rivals[NUM_RIVALS + 1];
 static int32_t pPos, raceStart;
 static int16_t pV, pLat, pVl, heading;
-static uint8_t pShield, pBoost, camView, shake, finishPlace, countFrames;
+static uint8_t pShield, pBoost, camView, finishPlace, countFrames;
 static uint32_t raceFrames;
 static bool wrecked;
 
@@ -56,7 +56,7 @@ static void startRace()
   raceStart = pPos;
   pV = 0; pLat = 0; pVl = 0; heading = 0;
   pShield = 100; pBoost = 255;
-  shake = 0; countFrames = 0; raceFrames = 0; wrecked = FALSE;
+  countFrames = 0; raceFrames = 0; wrecked = FALSE;
   const int16_t rw = roadWidth();
   const int8_t  lane[3] = { -1, 1, 0 };
   for (uint8_t i = 0; i < NUM_RIVALS; i++)
@@ -70,13 +70,9 @@ static void startRace()
   gameState = STATE_GAME_COUNT;
 }
 
-static void hitWall()
+static void hitWall()                                     // the wall only slows the pod down
 {
-  uint8_t dmg = 1 + (pV >> 4) / podArm();
-  pShield = (pShield > dmg) ? pShield - dmg : 0;
   pV -= pV >> 2;
-  shake = 5;
-  playBeep(120, 4);
 }
 
 #ifdef AUTODRIVE
@@ -191,10 +187,10 @@ NOINLINE static void drawRivalAt(uint8_t n)
 
 NOINLINE static void drawWorld(int32_t cpos, int16_t camLat, int16_t camH, int16_t horizon)
 {
-  horizonY = horizon + (shake ? ((raceFrames & 1) ? 2 : -2) : 0);
+  horizonY = horizon;
   PH(2); buildRoad(cpos, camLat, camH);
 #ifndef NOSUN
-  PH(3); drawHorizon(); drawSun(heading);
+  PH(3); drawSky(heading); drawHorizon();
 #endif
   PH(4); drawRoad(GATES_ON);                                          // the cones, then the road and the rings on top
   if (NUM_RIVALS) for (int8_t n = NN - 2; n >= 0; n--) { PH(6); drawRivalAt(n); }

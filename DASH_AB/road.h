@@ -42,7 +42,12 @@ static int8_t   nSn[NF], nCs[NF];
 static uint8_t  nRo[NF];            // corkscrew roll of the node (256 = a full turn)
 static int8_t   nTl[NF];            // bank of the node
 static uint8_t  nTh[NF];            // heading of the node as an 8 bit angle
-static int16_t  nSX[NN][4], nSY[NN][4];       // 4 points across the road (only the two borders, 0 and 3, beyond CLOSE_N)
+// screen points across the road: 4 per node up to CLOSE_N, only the two borders (0 and 3) beyond it: packed in one array each
+#define NSN (4 * (CLOSE_N + 1) + 2 * (NN - CLOSE_N - 1))
+static int16_t  nSXa[NSN], nSYa[NSN];
+static inline uint8_t sIdx(uint8_t n, uint8_t j) { return n <= CLOSE_N ? n * 4 + j : 4 * (CLOSE_N + 1) + (n - CLOSE_N - 1) * 2 + (j >> 1); }
+#define SX(n, j) nSXa[sIdx(n, j)]
+#define SY(n, j) nSYa[sIdx(n, j)]
 static int8_t   nMinY[NF];                    // the highest screen row the road nearer than node n covers: what lies lower is behind a crest
 
 // the track is a few keypoints {length, curve, slope}; curve and slope are interpolated linearly between them (cached per segment)
@@ -204,7 +209,7 @@ static void buildRoad(int32_t cpos, int16_t camLat, int16_t camH)
       int16_t X = ncx + ((c * fj) >> 7);
       int16_t Y = cy + (((int16_t)((int8_t)pgm_read_byte(&xLift[jj])) * 56) >> 6) - ((bank * xf) >> 7);
       if (rotC != 128) rotW(X, Y);
-      projI(X, Y, inv0, nSX[i][j], nSY[i][j]);
+      projI(X, Y, inv0, SX(i,j), SY(i,j));
     }
     }
     cx += (s * SEG_LEN) >> 7;
@@ -231,25 +236,25 @@ static uint8_t firstNode()                                           // first no
 static void drawStrip(uint8_t n)
 {
   if (nCZ[n + 1] < 40) return;
-  if (nSY[n + 1][0] >= nMinY[n + 1] + 2 && nSY[n + 1][3] >= nMinY[n + 1] + 2) return;   // behind a crest (a little slack: a gap in the road is worse than a line too many)
+  if (SY(n + 1,0) >= nMinY[n + 1] + 2 && SY(n + 1,3) >= nMinY[n + 1] + 2) return;   // behind a crest (a little slack: a gap in the road is worse than a line too many)
   if (n >= CLOSE_N)                                                   // middle zone: just the two borders
   {
-    line(nSX[n][0], nSY[n][0], nSX[n + 1][0], nSY[n + 1][0], 1);
-    line(nSX[n][3], nSY[n][3], nSX[n + 1][3], nSY[n + 1][3], 1);
+    line(SX(n,0), SY(n,0), SX(n + 1,0), SY(n + 1,0), 1);
+    line(SX(n,3), SY(n,3), SX(n + 1,3), SY(n + 1,3), 1);
     return;
   }
   uint16_t seg = roadSeg0 + n;
   for (uint8_t j = 0; j < 4; j++)
-    line(nSX[n][j], nSY[n][j], nSX[n + 1][j], nSY[n + 1][j], 1);
+    line(SX(n,j), SY(n,j), SX(n + 1,j), SY(n + 1,j), 1);
   uint8_t f = n + 1;                                                  // the lines across sit on the far end of the strip, so the piece of road
   uint16_t sf = seg + 1;                                              // drawn after this one cannot paint over them
   if (nCZ[f] < 420 || (sf & 1) == 0)                                  // every segment when near, every 2nd further out
-    for (uint8_t j = 0; j < 3; j++) line(nSX[f][j], nSY[f][j], nSX[f][j + 1], nSY[f][j + 1], 1);
+    for (uint8_t j = 0; j < 3; j++) line(SX(f,j), SY(f,j), SX(f,j + 1), SY(f,j + 1), 1);
   if (!(sf & 3) && segMod(sf) == 0)                                          // the start / finish line: double
     for (uint8_t j = 0; j < 3; j++)
     {
-      line(nSX[f][j], nSY[f][j], nSX[f][j + 1], nSY[f][j + 1], 1);
-      line(nSX[f][j], nSY[f][j] - 1, nSX[f][j + 1], nSY[f][j + 1] - 1, 1);
+      line(SX(f,j), SY(f,j), SX(f,j + 1), SY(f,j + 1), 1);
+      line(SX(f,j), SY(f,j) - 1, SX(f,j + 1), SY(f,j + 1) - 1, 1);
     }
 }
 
@@ -323,33 +328,48 @@ NOINLINE static void drawPosts(uint8_t n)
   }
 }
 
-// the sun: a white disc with black stripes, it turns with the heading
+// The sky: the sun, two stripes across it and three pyramids on the horizon. No 3D: they only slide with the heading and turn with
+// the corkscrew about the sun, in the screen frame of the horizon: right = (rotC, -rotS) / 128, down = (rotS, rotC) / 128.
+// The sun is a sprite (a white disc), the stripes are two black lines parallel to the horizon, the pyramids are black triangles with a white outline.
 #define SUN_ANGLE 5000
-static void drawSun(int16_t heading)
+static const int8_t PROGMEM pyr[3][3] = { { -22, 10, 9 }, { -7, 6, 6 }, { 16, 8, 7 } };   // along the horizon from the sun, half base, height (like the Giza pyramids)
+#define SKY_D 6                                                       // the horizon lies this far below the middle of the sun (the sun is 2 pixels sunk)
+struct Sky { int16_t x, y; int8_t c, s; };                            // where the sun is and how the horizon is turned
+static void skyPt(const Sky &k, int8_t a, int8_t b, int16_t &px, int16_t &py)   // a point a along the horizon and b below the sun, on the screen
+{
+  px = k.x + (((int16_t)k.c * a + (int16_t)k.s * b) >> 7);
+  py = k.y + (((int16_t)k.c * b - (int16_t)k.s * a) >> 7);
+}
+NOINLINE static void drawSky(int16_t heading)
 {
   int16_t rel = (int16_t)(SUN_ANGLE - heading - lookYaw);
-  if (rel > 14000 || rel < -14000) return;
-  int16_t sx = 64 + (int16_t)(((int32_t)rel * 43) >> 12);
-  int16_t sy = horizonY - 5;
-  if (rotC != 128)                                                    // corkscrew: the sun turns with the horizon (a far point, 5 pixels above it)
+  if (rel > 18500 || rel < -18500) return;                            // (the pyramids hang on a little further out than the sun)
+  Sky k = { (int16_t)(64 + (int16_t)(((int32_t)rel * 43) >> 12)), (int16_t)(horizonY - SKY_D), 127, rotS };
+  if (rotC != 128)                                                    // corkscrew: the sun turns with the horizon (a far point, SKY_D pixels above it)
   {
-    int16_t X = (sx - 64) * 18, Y = 92;
+    int16_t X = (k.x - 64) * 18, Y = 110;
     rotW(X, Y);
-    proj(X, Y, 2032, sx, sy);
+    proj(X, Y, 2032, k.x, k.y);
+    k.c = rotC;
   }
-  for (int8_t dx = -9; dx <= 9; dx++)
+  int16_t xs[4], ys[4];
+  if (rel <= 14000 && rel >= -14000)
   {
-    int16_t h2 = 81 - dx * dx, h = 0;
-    while ((h + 1) * (h + 1) <= h2) h++;
-    int16_t x = sx + dx;
-    if (x < 0 || x > 127) continue;
-    int16_t y0 = sy - h, y1 = sy + h;
-    if (y1 > sy + 6) y1 = sy + 6;
-    if (y0 < 0) y0 = 0;
-    if (y1 > 63) y1 = 63;
-    if (y0 <= y1) colFill(x, y0, y1, 1);
+    blit(k.x - 8, k.y - 8, sprSun, 0, 0);
+    for (int8_t b = 3; b <= 5; b += 2)                                // two black lines parallel to the horizon, 3 and 5 below the middle of the sun
+    {
+      skyPt(k, -10, b, xs[0], ys[0]); skyPt(k, 10, b, xs[1], ys[1]);
+      line(xs[0], ys[0], xs[1], ys[1], 0);
+    }
+    skyPt(k, -70, SKY_D, xs[0], ys[0]); skyPt(k, 70, SKY_D, xs[1], ys[1]); skyPt(k, 70, SKY_D + 14, xs[2], ys[2]); skyPt(k, -70, SKY_D + 14, xs[3], ys[3]);
+    polyFill(xs, ys, 4, 0);                                           // the part of the sun below the horizon is cut off
   }
-  for (int8_t k = 2; k <= 8; k += 3) line(sx - 10, sy + k, sx + 10, sy + k, 0);
+  for (uint8_t i = 0; i < 3; i++)
+  {
+    int8_t t = pgm_read_byte(&pyr[i][0]), w = pgm_read_byte(&pyr[i][1]), h = pgm_read_byte(&pyr[i][2]);
+    skyPt(k, t - w, SKY_D + 2, xs[0], ys[0]); skyPt(k, t + w, SKY_D + 2, xs[1], ys[1]); skyPt(k, t, SKY_D + 2 - h, xs[2], ys[2]);   // the base lies 2 pixels below the horizon
+    planeFill(xs, ys, 3, 0);                                          // black inside, white outline
+  }
 }
 
 
@@ -362,17 +382,17 @@ static void scFace(const int16_t *xs, const int16_t *ys)
   if (scN == 0) { line(xs[1], ys[1], xs[2], ys[2], 1); line(xs[2], ys[2], xs[0], ys[0], 1); return; }
   // the road in front of the cone: its two borders from the car out to the cone's node, closed below the screen (the nearest node lies under it)
   uint8_t qn = scN < NN ? scN : NN - 1;                                  // the road is only drawn out to node NN - 1
-  int16_t xmin = nSX[0][0] < nSX[0][3] ? nSX[0][0] : nSX[0][3], xmax = nSX[0][0] < nSX[0][3] ? nSX[0][3] : nSX[0][0];
+  int16_t xmin = SX(0,0) < SX(0,3) ? SX(0,0) : SX(0,3), xmax = SX(0,0) < SX(0,3) ? SX(0,3) : SX(0,0);
   for (uint8_t q = 1; q <= qn; q++)
   {
-    if (nSX[q][0] < xmin) xmin = nSX[q][0];
-    if (nSX[q][3] > xmax) xmax = nSX[q][3];
-    if (nSX[q][3] < xmin) xmin = nSX[q][3];
-    if (nSX[q][0] > xmax) xmax = nSX[q][0];
+    if (SX(q,0) < xmin) xmin = SX(q,0);
+    if (SX(q,3) > xmax) xmax = SX(q,3);
+    if (SX(q,3) < xmin) xmin = SX(q,3);
+    if (SX(q,0) > xmax) xmax = SX(q,0);
   }
   if (!colsBegin(xmin, xmax)) { line(xs[1], ys[1], xs[2], ys[2], 1); line(xs[2], ys[2], xs[0], ys[0], 1); return; }
-  for (uint8_t q = qn; q > 1; q--) { colsEdge(nSX[q][0], nSY[q][0], nSX[q - 1][0], nSY[q - 1][0]); colsEdge(nSX[q][3], nSY[q][3], nSX[q - 1][3], nSY[q - 1][3]); }
-  colsEdge(nSX[1][0], nSY[1][0], nSX[0][0], 70); colsEdge(nSX[0][0], 70, nSX[0][3], 70); colsEdge(nSX[0][3], 70, nSX[1][3], nSY[1][3]);
+  for (uint8_t q = qn; q > 1; q--) { colsEdge(SX(q,0), SY(q,0), SX(q - 1,0), SY(q - 1,0)); colsEdge(SX(q,3), SY(q,3), SX(q - 1,3), SY(q - 1,3)); }
+  colsEdge(SX(1,0), SY(1,0), SX(0,0), 70); colsEdge(SX(0,0), 70, SX(0,3), 70); colsEdge(SX(0,3), 70, SX(1,3), SY(1,3));
   lineMasked(xs[1], ys[1], xs[2], ys[2], pcMin, pcMax); lineMasked(xs[2], ys[2], xs[0], ys[0], pcMin, pcMax);
 }
 
@@ -444,7 +464,7 @@ NOINLINE static void drawRoad(bool gates = TRUE)
   {
     nMinY[n] = (rotC == 128) ? (int8_t)(m < -100 ? -100 : m) : 127;                                // (a rolled camera: nothing is hidden)
     int16_t t, sx;
-    if (n < NN) t = (n <= CLOSE_N) ? nSY[n][1] : nSY[n][0];                                         // the middle of the road: its edges sit higher than that on the screen (the road is a trough), which is not a crest
+    if (n < NN) t = (n <= CLOSE_N) ? SY(n,1) : SY(n,0);                                         // the middle of the road: its edges sit higher than that on the screen (the road is a trough), which is not a crest
     else proj(nCX[n], nCY[n], nCZ[n], sx, t);
     if (nCZ[n] >= 40 && t < m) m = t;
   }

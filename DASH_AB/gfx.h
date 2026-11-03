@@ -23,33 +23,23 @@ static inline int8_t  cosA(uint8_t a) { return sinA((uint8_t)(a + 64)); }
 static const uint8_t PROGMEM maskLo[8] = { 0xFF, 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80 };
 static const uint8_t PROGMEM maskHi[8] = { 0x01, 0x03, 0x07, 0x0F, 0x1F, 0x3F, 0x7F, 0xFF };
 
-NOINLINE static void colFill(uint8_t x, uint8_t y0, uint8_t y1, uint8_t c)
+// a column span of pixels set from a pattern byte (bit = y & 7): 0xFF white, 0x00 black, anything else a dither
+NOINLINE static void colFillP(uint8_t x, uint8_t y0, uint8_t y1, uint8_t pat)
 {
   uint8_t p0 = y0 >> 3, p1 = y1 >> 3;
   uint8_t *p = gb + x + ((uint16_t)(p0 >> 1) << 8) + ((p0 & 1) ? 128 : 0);
-  uint8_t m0 = pgm_read_byte(&maskLo[y0 & 7]);
-  uint8_t m1 = pgm_read_byte(&maskHi[y1 & 7]);
-  if (p0 == p1)
-  {
-    uint8_t m = m0 & m1;
-    if (c) *p |= m; else *p &= ~m;
-    return;
-  }
-  uint8_t mid = p1 - p0 - 1;
-  if (c)
-  {
-    *p |= m0;
-    while (mid--) { p += SCR_W; *p = 0xFF; }
-    p += SCR_W; *p |= m1;
-  }
+  uint8_t m = pgm_read_byte(&maskLo[y0 & 7]), me = pgm_read_byte(&maskHi[y1 & 7]);
+  if (p0 == p1) me &= m;
   else
   {
-    *p &= ~m0;
-    while (mid--) { p += SCR_W; *p = 0x00; }
-    p += SCR_W; *p &= ~m1;
+    *p = (*p & ~m) | (pat & m);
+    uint8_t mid = p1 - p0 - 1;
+    while (mid--) { p += SCR_W; *p = pat; }
+    p += SCR_W; m = 0xFF;
   }
+  *p = (*p & ~me) | (pat & me);
 }
-
+static inline void colFill(uint8_t x, uint8_t y0, uint8_t y1, uint8_t c) { colFillP(x, y0, y1, c ? 0xFF : 0x00); }
 static void fillRectB(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c)
 {
   if (x < 0) { w += x; x = 0; }
@@ -151,7 +141,9 @@ static bool polyCols(const int16_t *xs, const int16_t *ys, uint8_t n)
   return true;
 }
 
-static void polyFill(const int16_t *xs, const int16_t *ys, uint8_t n, uint8_t c)
+// sh: 0 black .. 4 white, in between dithers (25 / 50 / 75 percent)
+static const uint8_t PROGMEM shPat[10] = { 0x00, 0x00, 0x44, 0x11, 0x55, 0xAA, 0xEE, 0xBB, 0xFF, 0xFF };
+static void polyFill(const int16_t *xs, const int16_t *ys, uint8_t n, uint8_t sh)
 {
   if (!polyCols(xs, ys, n)) return;
   int16_t xmin = pcMin, xmax = pcMax;
@@ -163,7 +155,7 @@ static void polyFill(const int16_t *xs, const int16_t *ys, uint8_t n, uint8_t c)
       if (b < 0 || t > 63) continue;
       if (t < 0) t = 0;
       if (b > 63) b = 63;
-      colFill(x, t, b, c);
+      colFillP(x, t, b, pgm_read_byte(&shPat[sh * 2 + (x & 1)]));
     }
   }
 }
@@ -266,13 +258,14 @@ static void rectOutline(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c)
 
 // a polygon with a black outline on white planes
 static uint8_t planeInv = 0;     // 1 = black planes with white edges (the rival pods)
-static void planeFill(const int16_t *xs, const int16_t *ys, uint8_t n)
+static void planeFill(const int16_t *xs, const int16_t *ys, uint8_t n, uint8_t sh = 4)
 {
-  polyFill(xs, ys, n, planeInv ? 0 : 1);
+  if (planeInv) sh >>= 1;                                   // the rivals are darker
+  polyFill(xs, ys, n, sh);
   for (uint8_t i = 0; i < n; i++)
   {
     uint8_t j = (i + 1 == n) ? 0 : i + 1;
-    line(xs[i], ys[i], xs[j], ys[j], planeInv);
+    line(xs[i], ys[i], xs[j], ys[j], sh < 3);               // light faces get a black edge, dark faces a white one
   }
 }
 
@@ -358,9 +351,15 @@ static int16_t drawNum(int32_t v, int16_t x, int16_t y, uint8_t col = 1, uint8_t
 }
 
 // big digits (frames 0-9, 10 = G, 11 = O)
-static void drawBig(uint8_t frame, int16_t x, int16_t y, uint8_t col = 1)
+static void drawBig(uint8_t frame, int16_t x, int16_t y, uint8_t col = 1)   // frame 0-9 = digits, 10 = G, 11 = O: the small font drawn 4 times as big
 {
-  blit(x, y, sprBig, frame, col ? 1 : 2);
+  uint8_t gi = frame < 10 ? frame + 1 : (frame == 10 ? 17 : 25);
+  const uint8_t *d = sprFont + 2 + gi * 3;
+  for (uint8_t i = 0; i < 3; i++)
+  {
+    uint8_t bits = pgm_read_byte(d + i);
+    for (uint8_t j = 0; j < 5; j++) if (bits & (1 << j)) fillRectB(x + i * 4, y + j * 4, 4, 4, col);
+  }
 }
 
 #endif

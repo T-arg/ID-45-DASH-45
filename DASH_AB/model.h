@@ -6,71 +6,46 @@
 
 #include "road.h"
 
-#define MAX_V 20
-#define MAX_F 18
-#define HALO 1                      // black border around a pod, in pixels
+#define MAX_V 18
+#define MAX_F 17
 #define NEAR_Z 100                  // rivals further away than this are a white silhouette
 #define FAR_Z 320                   // beyond this a pod is one triangle
 #define CULL_SIGN 1                 // flips the culling if a model ever looks inside out
 
-static int16_t mvZ[MAX_V], msx[MAX_V], msy[MAX_V], shx[3], shy[3];
+static int8_t mvZ[MAX_V];            // depth of the vertex relative to the pod's middle: only used to sort the faces
+static int16_t msx[MAX_V], msy[MAX_V], shx[3], shy[3];
 static uint8_t fOff[MAX_F];          // offset of the face in the face list (every model's list is < 256 bytes)
-static uint8_t hv[MAX_V + 2];        // convex hull of the projected pod (indices)
 static int16_t fZ[MAX_F];
 
-// convex hull of the projected vertices (monotone chain). The black halo of the pod is this hull, grown a bit.
 static_assert(MDL0_NV <= MAX_V && MDL1_NV <= MAX_V && MDL2_NV <= MAX_V && MDL0_NF <= MAX_F && MDL1_NF <= MAX_F && MDL2_NF <= MAX_F, "model too big");
 
-static int32_t hcross(uint8_t a, uint8_t b, uint8_t c)
+// turn a model point (or normal) by roll, pitch and yaw (8 bit angles)
+struct Rot { int8_t sr, cr, sp, cp, sy, cy; bool yawOnly; };
+static void rotPt(const Rot &r, int8_t &x, int8_t &y, int8_t &z)
 {
-  return (int32_t)(msx[b] - msx[a]) * (msy[c] - msy[a]) - (int32_t)(msy[b] - msy[a]) * (msx[c] - msx[a]);
+  int8_t y2 = y, z2 = z;
+  if (!r.yawOnly)
+  {
+    int8_t x1 = (int8_t)(((int16_t)x * r.cr - (int16_t)y * r.sr) >> 7), y1 = (int8_t)(((int16_t)x * r.sr + (int16_t)y * r.cr) >> 7);   // roll
+    y2 = (int8_t)(((int16_t)y1 * r.cp - (int16_t)z * r.sp) >> 7); z2 = (int8_t)(((int16_t)y1 * r.sp + (int16_t)z * r.cp) >> 7);       // pitch
+    x = x1;
+  }
+  int8_t x3 = (int8_t)(((int16_t)x * r.cy + (int16_t)z2 * r.sy) >> 7), z3 = (int8_t)(((int16_t)z2 * r.cy - (int16_t)x * r.sy) >> 7);   // yaw
+  x = x3; y = y2; z = z3;
 }
 
-NOINLINE static uint8_t buildHull(uint8_t nv)
+// how bright a face is, 0 (dark) .. 4 (light): the face normal (stored after the face's indices), turned like the pod, against a light from above left in front
+// (the normal is turned to face the viewer, so the winding of the face does not matter)
+#define LIGHT_X -55
+#define LIGHT_Y 90
+#define LIGHT_Z -70
+static uint8_t faceShade(const Rot &r, const uint8_t *np)
 {
-  uint8_t ord[MAX_V], k = 0;
-  for (uint8_t i = 0; i < nv; i++)
-  {
-    uint8_t o = i;
-    while (o > 0 && msx[ord[o - 1]] > msx[i]) { ord[o] = ord[o - 1]; o--; }
-    ord[o] = i;
-  }
-  for (uint8_t i = 0; i < nv; i++)
-  {
-    while (k >= 2 && hcross(hv[k - 2], hv[k - 1], ord[i]) <= 0) k--;
-    hv[k++] = ord[i];
-  }
-  for (int8_t i = nv - 2, t = k + 1; i >= 0; i--)
-  {
-    while (k >= t && hcross(hv[k - 2], hv[k - 1], ord[i]) <= 0) k--;
-    hv[k++] = ord[i];
-  }
-  return k - 1;
-}
-
-// the hull as a polygon, every corner pushed out from the middle by grow pixels
-NOINLINE static void hullFill(uint8_t k, int8_t grow, uint8_t col)
-{
-  int16_t xs[12], ys[12], cx = 0, cy = 0;
-  if (k > 12) k = 12;
-  for (uint8_t i = 0; i < k; i++) { xs[i] = msx[hv[i]]; ys[i] = msy[hv[i]]; cx += xs[i]; cy += ys[i]; }
-  cx /= k; cy /= k;
-  for (uint8_t i = 0; i < k; i++)
-  {
-    xs[i] += (xs[i] > cx) ? grow : (xs[i] < cx ? -grow : 0);
-    ys[i] += (ys[i] > cy) ? grow : (ys[i] < cy ? -grow : 0);
-  }
-  polyFill(xs, ys, k, col);
-}
-
-// the black outline of the hull
-static void hullEdges(uint8_t k)
-{
-  for (uint8_t i = 0; i < k; i++)
-  {
-    uint8_t a = hv[i], b = hv[(i + 1 == k) ? 0 : i + 1];
-    line(msx[a], msy[a], msx[b], msy[b], 0);
-  }
+  int8_t ux = (int8_t)(pgm_read_byte(np) - MDL_NBIAS), uy = (int8_t)(pgm_read_byte(np + 1) - MDL_NBIAS), uz = (int8_t)(pgm_read_byte(np + 2) - MDL_NBIAS);
+  rotPt(r, ux, uy, uz);
+  if (uz > 0) { ux = -ux; uy = -uy; uz = -uz; }
+  int16_t d = (int16_t)(((int16_t)ux * LIGHT_X + (int16_t)uy * LIGHT_Y + (int16_t)uz * LIGHT_Z) >> 7);
+  return d > 80 ? 4 : (d > 45 ? 3 : (d > 10 ? 2 : (d > -25 ? 1 : 0)));
 }
 
 // ox,oy,oz: where the model is, in camera space. yaw / roll / pitch: 8 bit angles
@@ -82,30 +57,22 @@ NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, u
 {
   if (oz < ZNEAR + 12) return;
   uint8_t tier = (oz > FAR_Z) ? 2 : (oz > midZ ? 1 : 0);   // 1 = every face, but one scale for all vertices
-  const int8_t *v = (const int8_t *)pgm_read_word(&mdlVerts[mi]);
+  const uint8_t *v = (const uint8_t *)pgm_read_word(&mdlVerts[mi]);
   uint8_t nv = tier == 2 ? 3 : pgm_read_byte(&mdlNV[mi]);
-  int8_t sr = sinA(roll), cr = cosA(roll), sp = sinA(pitch), cp = cosA(pitch), sy = sinA(yaw), cy = cosA(yaw);
-  bool yawOnly = (roll == 0 && pitch == 0);
+  Rot rot = { sinA(roll), cosA(roll), sinA(pitch), cosA(pitch), sinA(yaw), cosA(yaw), (roll == 0 && pitch == 0) };
   int16_t inv0 = (int16_t)((uint16_t)(FOC * 256) / (uint16_t)oz);           // distant pods: one scale for every vertex
   int16_t cx0 = 64 + (int16_t)(((int32_t)ox * inv0) >> 8), cy0 = horizonY - (int16_t)(((int32_t)oy * inv0) >> 8);
   for (uint8_t i = 0; i < nv; i++)
   {
-    int8_t x = pgm_read_byte(v++), y = pgm_read_byte(v++), z = pgm_read_byte(v++);
-    int8_t y2 = y, z2 = z;
-    if (!yawOnly)
-    {
-      int8_t x1 = (int8_t)(((int16_t)x * cr - (int16_t)y * sr) >> 7), y1 = (int8_t)(((int16_t)x * sr + (int16_t)y * cr) >> 7);   // roll
-      y2 = (int8_t)(((int16_t)y1 * cp - (int16_t)z * sp) >> 7); z2 = (int8_t)(((int16_t)y1 * sp + (int16_t)z * cp) >> 7);       // pitch
-      x = x1;
-    }
-    int8_t x3 = (int8_t)(((int16_t)x * cy + (int16_t)z2 * sy) >> 7), z3 = (int8_t)(((int16_t)z2 * cy - (int16_t)x * sy) >> 7);   // yaw
-    mvZ[i] = oz + z3;
-    if (tier == 0) proj(ox + x3, oy + y2, oz + z3, msx[i], msy[i]);
-    else { msx[i] = cx0 + (int16_t)(((int16_t)x3 * inv0) >> 8); msy[i] = cy0 - (int16_t)(((int16_t)y2 * inv0) >> 8); }
+    int8_t x = (int8_t)(pgm_read_byte(v++) - MDL_OX), y = (int8_t)(pgm_read_byte(v++) - MDL_OY), z = (int8_t)(pgm_read_byte(v++) - MDL_OZ);
+    rotPt(rot, x, y, z);
+    mvZ[i] = z;
+    if (tier == 0) proj(ox + x, oy + y, oz + z, msx[i], msy[i]);
+    else { msx[i] = cx0 + (int16_t)(((int16_t)x * inv0) >> 8); msy[i] = cy0 - (int16_t)(((int16_t)y * inv0) >> 8); }
   }
   if (tier == 2)                                              // far: one small triangle, with a one pixel black edge
   {
-    planeFill(msx, msy, 3);
+    planeFill(msx, msy, 3, 4);
     return;
   }
   const uint8_t *f = (const uint8_t *)pgm_read_word(&mdlFaces[mi]);
@@ -119,7 +86,7 @@ NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, u
     if ((hdr & 0x10) || (CULL_SIGN > 0 ? area < 0 : area > 0))
     {
       uint8_t o = cnt;
-      fZ[o] = (mvZ[i0] + mvZ[i1] + mvZ[i2]) / 3;
+      fZ[o] = mvZ[i0] + mvZ[i1] + mvZ[i2];
       fOff[o] = off;
       while (o > 0 && fZ[o - 1] < fZ[o])                     // insertion sort, far first
       {
@@ -129,19 +96,19 @@ NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, u
       }
       cnt++;
     }
-    off += n + 1;
+    off += n + 4;
   }
-  // the white planes with black edges, far to near
+  // the faces, far to near: a dither by the angle to the light, so a pod looks like a solid
   for (uint8_t k = 0; k < cnt; k++)
   {
     uint8_t n = pgm_read_byte(f + fOff[k]) & 15;
-    int16_t xs[8], ys[8];
+    int16_t xs[4], ys[4];                                     // (no face has more than 4 corners)
     for (uint8_t q = 0; q < n; q++)
     {
       uint8_t idx = pgm_read_byte(f + fOff[k] + 1 + q);
       xs[q] = msx[idx]; ys[q] = msy[idx];
     }
-    planeFill(xs, ys, n);
+    planeFill(xs, ys, n, tier ? 4 : faceShade(rot, f + fOff[k] + 1 + n));
   }
 }
 

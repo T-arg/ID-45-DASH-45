@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DASH 45 Pod Editor v1.0.0</title>
+<style>
+  :root {
+    --bg: #fefefd; --panel: #f5f5f3; --ink: #333; --muted: #6b5f5e;
+    --accent: #4a3b3a; --warn: #c0392b; --ok: #3d7a3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--ink); }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 8px 16px; background: #fefefd; border-bottom: 3px solid #4a3b3a;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+  .site-logo { display: flex; align-items: center; flex-shrink: 0; }
+  .site-logo img { height: 48px; width: auto; display: block; }
+  header h1 { font-size: 16px; margin: 0; color: #4a3b3a; letter-spacing: .04em; }
+  .bmc-slot { margin-left: auto; display: flex; align-items: center; }
+  button, select, input {
+    background: #4a3b3a; color: #fefefd; border: 1px solid #4a3b3a;
+    padding: 4px 8px; border-radius: 3px; font: inherit;
+  }
+  button:hover { background: #2e2424; cursor: pointer; }
+  button.on { background: #fefefd; color: #4a3b3a; }
+  button:disabled { opacity: .4; cursor: default; }
+  input[type=number], input[type=text] { background: #fff; color: #333; border: 1px solid #4a3b3a; }
+  input[type=checkbox] { padding: 0; accent-color: #4a3b3a; }
+  input[type=range] { width: 150px; padding: 0; accent-color: #4a3b3a; }
+  .layout { display: grid; grid-template-columns: 280px minmax(0,1fr) 340px; grid-template-rows: minmax(0,1fr); height: calc(100vh - 68px); min-height: 560px; }
+  #errbox { display:none; background:#c0392b; color:#fff; padding:8px 14px; font:12px/1.4 ui-monospace,monospace; white-space:pre-wrap; }
+  .panel { padding: 12px; overflow: auto; background: var(--panel); border-right: 1px solid #ddd; }
+  .panel.right { border-right: 0; border-left: 1px solid #ddd; }
+  .panel h2 { font-size: 13px; margin: 14px 0 8px; color: var(--accent); text-transform: uppercase; }
+  .panel h2:first-child { margin-top: 0; }
+  .list { width: 100%; height: 120px; overflow-y: auto; background: #fff; border: 1px solid #4a3b3a; color: #333; font: 12px/1.4 "Segoe UI", sans-serif; margin: 4px 0 6px; }
+  .list option { padding: 3px 8px; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+  .row label { min-width: 72px; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; }
+  .ok { color: var(--ok); }
+  .bad { color: var(--warn); }
+  textarea { width: 100%; min-height: 200px; background: #fff; color: #333; font: 11px/1.35 ui-monospace, monospace; border: 1px solid #4a3b3a; padding: 8px; }
+  .mapwrap { position: relative; overflow: auto; min-width: 0; padding: 12px 16px;
+    background: #f5f5f3 repeating-linear-gradient(0deg, transparent, transparent 19px, #e4e0dc 20px), repeating-linear-gradient(90deg, transparent, transparent 19px, #e4e0dc 20px); }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .views .big { grid-column: 1 / span 2; }
+  .views .hid { display: none; }
+  .stage { position: relative; display: block; border: 2px solid #4a3b3a; border-radius: 4px; box-shadow: 0 4px 8px rgba(0,0,0,.2); line-height: 0; background: #fff; }
+  .stage canvas { display: block; width: 100%; cursor: crosshair; }
+  .stage .tag { position: absolute; right: 10px; top: 5px; text-align: right; font: 11px/1.2 ui-monospace, monospace; color: #6b5f5e; pointer-events: none; }
+  .vbar { display: flex; gap: 6px; align-items: center; margin: 0 0 4px; line-height: 1.4; flex-wrap: wrap; }
+  .vbar b { color: var(--accent); text-transform: uppercase; font-size: 12px; min-width: 92px; }
+  .vbar .sp { flex: 1; }
+  ul.warn { margin: 4px 0; padding-left: 18px; }
+  ul.warn li { color: var(--warn); font-size: 12px; }
+  code { background: #eceae6; padding: 0 3px; border-radius: 2px; }
+  table.kp { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.kp th { text-align: left; color: var(--muted); font-weight: 600; padding: 2px 3px; }
+  table.kp td { padding: 1px 2px; }
+  table.kp input { width: 100%; padding: 1px 3px; }
+  table.kp tr.sel td { background: #e4e0dc; }
+  table.kp td.n { color: var(--muted); width: 22px; cursor: pointer; }
+  .kpbox { max-height: 190px; overflow: auto; background: #fff; border: 1px solid #4a3b3a; }
+</style>
+</head>
+<body>
+<header>
+  <a class="site-logo" href="https://t-arg.github.io/" title="TEAM a.r.g." target="_blank" rel="noopener noreferrer">
+    <img src="data:image/gif;base64,R0lGODlheQAuAMIFAEc8Okg8OUY9Nk5BPv7+/P///////////yH+EUNyZWF0ZWQgd2l0aCBHSU1QACH5BAEKAAcALAAAAAB5AC4AAAP+eHrRHivKSau9OOudA/kf4HBkaZ5PCnEe6DrDKc/z0LpfEG83DqrAxo5GNNk+tkduiOklB74oTheswipJq5CSvSqOBHDux7T0WjCptKeO6iTJ9uu9EJMP4Dz0XKacpw8DXYFyhXR4bIUEh4lLLWINi1N9En9hUIBrSFoqmItfTlaeizF5aZJhjR6Cd2Yve6o4rDqoiks5iCBxakJkjze0m7qeHr24ri9twTlopLY/uDd2ysGRtbdiT2OLwILeOw5Tco2oy4q0VMLPzrqJ6T/h13MPCsU4AIMpAFL428/Fj/b5+KYJWhSBLkQY9BGpGKJp8v75wyGgokUBY6w16jL+ioy6dRPn2LDBgBtDkAbNwUshyF6qgSpcsCoHciY5ew0Y7Hp1aV01W+EAMgQyZwzEcc3cjMzZ0I1JnyF5WXspa+rNeCifDpUEQchUeMy+AopHzg0adw3fwTxqi61XkgA7ivjmDaEsb2jsUvu4UslBrFnL4uyapSqQjn3RIA7rV2HWTWJBkptLZQFAYFrWYL3KUi1Kv48jQua2AJ+xVEDm8tv8zLRZ0DAD6I3KSzOVFfVEnA3CjTNYoJFjvlZV9qRZESIipOhNFHDR38DHwp5H3J3T4TmVB+XNbHYOux4AeL+eODIB3Y3Q34uFfYKSKiuZPTe6mLkD9ETlM8YeP1P+e/foISebPOHMtBBXux2Wj3A92cfJfvKZx41ufsDHxnYQMsbJdvnpt6EVw4imYQWylShgdeLFlOCDCN6X4gMvarHPgwMKJiCJ8A1loYYf2lfeh5dlJqJ9OHKnY3M8inLEckkK1xyQto1QSYp03YddGsg5qANdg1xioJaBrJiWV1S0NF1f7kUyI2bBWRgJlwseKROceM35zSp7tMSNmebRU0lYjOkpHSFbFhfaY+OBIB6fR1ZSTGG3pTgojIvECOSlmLJ4Hj47LUGSZUFyqF+TsPAYJTVnUscgczsJYYef9Ty1HIMs1XlbGUFol6ujuxaJGwOmYQaJH6TAkA6DVQbN1YWuQIBaBbPNkvjErwzcBl1X9JiyCjN4GXpMmlbUE8ggzm65LIkvVBAsQ8Cet4K2jkDXxqe8unpuCqBIGUgd3iDzLQUC5BMDTnUIhAk+JT1aBXgVSlltdviKSwesGwwgEMIo/BABJOBo7O8n4Gb38AoRVzsErCpY8EQNXtTRchaUuLxEw0Hs0G3JeJgp8ZZF9HzCyjRHqx259VLs89E915rFyNUiMgI9uRqN9NQsoMxUNO8+jXXKaFDtNQl08VvKFoKI7XQpcJ79tQQJAAA7" alt="TEAM a.r.g.">
+  </a>
+  <h1>DASH 45 Pod Editor <span style="color:#6b5f5e;font-weight:500">v1.0.0</span></h1>
+  <button id="btnNew" title="Make a new pod from the solid chosen on the left">New pod</button>
+  <button id="btnUndo" title="Ctrl+Z">Undo</button>
+  <button id="btnExport">Refresh export</button>
+  <button id="btnImport">Import from textarea</button>
+  <button id="btnImportFile">Import models.h</button>
+  <input id="fileModels" type="file" accept=".h,.c,.txt,.ino" hidden>
+  <div class="bmc-slot">
+    <script async type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="TEAMarg" data-color="#5d4c4b" data-emoji="☕" data-font="Cookie" data-text="Cool tool? Buy us a coffee" data-outline-color="#fefefd" data-font-color="#fefefd" data-coffee-color="#FFDD00"></script>
+  </div>
+</header>
+<div id="errbox"></div>
+<div class="layout">
+  <div class="panel">
+    <h2>Pods <span id="selPod"></span></h2>
+    <select id="podList" class="list" size="6"></select>
+    <div class="row">
+      <button id="btnDup">Duplicate</button>
+      <button id="btnRemove">Remove</button>
+      <button id="btnUp" title="Earlier in the pod menu">&uarr;</button>
+      <button id="btnDown" title="Later in the pod menu">&darr;</button>
+    </div>
+    <div class="row"><label>Name</label><input id="pName" type="text" size="16" maxlength="12"></div>
+    <div class="row"><label>Top speed</label><input id="sVmax" type="number" min="40" max="160" style="width:60px"><span class="hint">vmax</span></div>
+    <div class="row"><label>Acceleration</label><input id="sAcc" type="number" min="1" max="15" style="width:60px"></div>
+    <div class="row"><label>Handling</label><input id="sHdl" type="number" min="1" max="20" style="width:60px"></div>
+    <div class="row"><label>Armour</label><input id="sArm" type="number" min="1" max="9" style="width:60px"></div>
+    <h2>Start a new pod from</h2>
+    <div class="row"><select id="solid"><option value="diamond">Diamond</option><option value="box">Box</option><option value="tetra">Tetrahedron</option></select>
+      <button id="btnNew2">Create</button></div>
+    <p class="hint">Every pod starts as a simple solid. Select a line, add points on it and drag them (in the Top, Front or Side view, always in 2 dimensions) until it looks like a pod.</p>
+    <h2>Pod info</h2>
+    <div id="stats" class="hint"></div>
+    <ul class="warn" id="warn"></ul>
+    <h2>Drawing</h2>
+    <div class="row"><label><input id="optMirror" type="checkbox" checked> Mirror left / right</label></div>
+    <p class="hint">With mirror on, every move and every new point is copied to the other side (x &rarr; 110 - x). Points on x = 55 stay on the middle. No coordinate can be below 0 (or above 110).</p>
+    <div class="row"><label>Grid snap</label><select id="optSnap"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option><option value="5">5</option><option value="10">10</option></select></div>
+    <div class="row"><label><input id="optLabels" type="checkbox" checked> Point numbers</label></div>
+  </div>
+  <div class="mapwrap">
+    <div class="views" id="views"></div>
+  </div>
+  <div class="panel right">
+    <h2>Selected point <span id="selPt" class="hint"></span></h2>
+    <div class="row"><label>x</label><input id="ptX" type="number" style="width:70px"><span class="hint">0 = left, 55 = middle</span></div>
+    <div class="row"><label>y</label><input id="ptY" type="number" style="width:70px"><span class="hint">0 = bottom</span></div>
+    <div class="row"><label>z</label><input id="ptZ" type="number" style="width:70px"><span class="hint">0 = rear</span></div>
+    <div class="row"><button id="btnAddPt" title="Adds a point in the middle of the selected line (double click on a line: at the click)">Add point on line</button>
+      <button id="btnDelPt" title="Delete">Delete point</button></div>
+    <div class="row"><button id="btnLine" title="Select 2 points (shift+click) that share a face but have no line between them: the face is split by a new line">Add line between 2 points</button></div>
+    <div class="row"><button id="btnFace" title="Select 3 or 4 points (shift click), then make a face">Make face from points</button></div>
+    <div class="row"><span class="hint">far triangle (0 nose, 1 rear left, 2 rear right):</span></div>
+    <div class="row"><button id="btnV0">Set as nose</button><button id="btnV1">Rear left</button><button id="btnV2">Rear right</button></div>
+    <p class="hint">Click a point to select it, shift+click to select more. Click a line to select it. Click inside a face to select the face. The Isometric view only selects.</p>
+    <h2>Faces <span id="fCount" class="hint"></span></h2>
+    <div class="kpbox"><table class="kp" id="faceTable"></table></div>
+    <div class="row"><button id="btnFlip" title="Turn the face round (the shaded side must face outwards)">Flip face</button><button id="btnFaceDel">Delete face</button></div>
+    <p class="hint">A face has 3 or 4 corners. Its shade comes from the angle to the light. <b>2-sided</b> is for thin fins that are seen from both sides.</p>
+    <h2>C export</h2>
+    <div class="row">
+      <button id="btnExportH">Download models.h</button>
+      <button id="btnCopy">Copy</button>
+    </div>
+    <textarea id="out" spellcheck="false"></textarea>
+    <p class="hint ok" id="msg">Save the download as <code>models.h</code> in the game sketch folder (replace the old file).</p>
+    <h2>Also set in the sketch</h2>
+    <textarea id="out2" spellcheck="false" style="min-height:130px"></textarea>
+    <p class="hint">The names and stats live in <code>race.h</code>, <code>POD_COUNT</code> in <code>globals.h</code>. Paste them back into <b>Import from textarea</b> together with models.h to load the stats too.</p>
+  </div>
+</div>
+<script>
+window.onerror=function(m,u,l,c){var b=document.getElementById('errbox');if(b){b.style.display='block';b.textContent+='Editor error: '+m+' (line '+l+':'+c+')\n';}};
+var DEFAULT_PROJECT={"pods":[{"name":"VIPER","stats":{"vmax":100,"acc":5,"hdl":8,"arm":3},"V":[[55,20,100],[40,18,29],[70,18,29],[55,27,73],[41,17,25],[31,17,25],[31,28,25],[34,28,53],[79,28,25],[79,17,25],[69,28,25],[76,28,53],[71,28,53],[45,27,36],[65,27,36],[41,28,25],[39,28,53],[69,17,25]],"F":[{"v":[2,0,1],"ds":0},{"v":[1,0,13],"ds":0},{"v":[14,0,2],"ds":0},{"v":[13,0,3],"ds":0},{"v":[3,0,14],"ds":0},{"v":[2,1,13,14],"ds":0},{"v":[14,13,3],"ds":0},{"v":[15,4,5,6],"ds":0},{"v":[5,4,16,7],"ds":0},{"v":[16,4,15],"ds":0},{"v":[6,5,7],"ds":0},{"v":[15,6,7,16],"ds":0},{"v":[8,9,17,10],"ds":0},{"v":[11,12,17,9],"ds":0},{"v":[10,17,12],"ds":0},{"v":[11,9,8],"ds":0},{"v":[12,11,8,10],"ds":0}]},{"name":"MANTA","stats":{"vmax":92,"acc":6,"hdl":10,"arm":4},"V":[[55,20,93],[35,18,29],[75,18,29],[23,27,27],[35,17,27],[23,17,27],[25,27,56],[87,17,27],[87,27,27],[85,27,56],[78,27,56],[41,25,36],[69,25,36],[55,25,66],[35,27,27],[32,27,56],[75,17,27],[75,27,27]],"F":[{"v":[2,0,1],"ds":0},{"v":[1,0,11],"ds":0},{"v":[12,0,2],"ds":0},{"v":[11,0,13],"ds":0},{"v":[13,0,12],"ds":0},{"v":[2,1,11,12],"ds":0},{"v":[12,11,13],"ds":0},{"v":[3,14,4,5],"ds":0},{"v":[5,4,15,6],"ds":0},{"v":[15,4,14],"ds":0},{"v":[3,5,6],"ds":0},{"v":[14,3,6,15],"ds":0},{"v":[7,16,17,8],"ds":0},{"v":[9,10,16,7],"ds":0},{"v":[17,16,10],"ds":0},{"v":[9,7,8],"ds":0},{"v":[10,9,8,17],"ds":0}]},{"name":"HORNET","stats":{"vmax":108,"acc":4,"hdl":6,"arm":2},"V":[[55,22,107],[45,18,25],[65,18,25],[47,15,22],[40,15,22],[40,32,22],[41,32,56],[70,32,22],[70,15,22],[63,32,22],[69,32,56],[65,32,56],[49,28,32],[61,28,32],[55,28,76],[47,32,22],[45,32,56],[63,15,22]],"F":[{"v":[2,0,1],"ds":0},{"v":[1,0,12],"ds":0},{"v":[13,0,2],"ds":0},{"v":[12,0,14],"ds":0},{"v":[14,0,13],"ds":0},{"v":[2,1,12,13],"ds":0},{"v":[13,12,14],"ds":0},{"v":[15,3,4,5],"ds":0},{"v":[4,3,16,6],"ds":0},{"v":[16,3,15],"ds":0},{"v":[5,4,6],"ds":0},{"v":[15,5,6,16],"ds":0},{"v":[7,8,17,9],"ds":0},{"v":[10,11,17,8],"ds":0},{"v":[9,17,11],"ds":0},{"v":[10,8,7],"ds":0},{"v":[11,10,7,9],"ds":0}]}],"cur":0};
+(function(){
+"use strict";
+var MAXV=18,MAXF=17,MAXC=4,MAXB=255,RANGE=78,OX=55,OY=20,OZ=56,LIM=110,NB=127;
+var $=function(i){return document.getElementById(i);};
+var NL="\n";
+var project=null,undoStack=[],selV=[],selE=null,selF=-1,drag=null,pan=null;
+var INK="#4a3b3a",KP="#e08a1e",KP2="#f2c48a",MUTED="#6b5f5e";
+var ui={mirror:true,snap:2,labels:true,big:null,vw:{top:{z:1.2,c:[OX,OY,OZ]},front:{z:1.2,c:[OX,OY,OZ]},side:{z:1.2,c:[OX,OY,OZ]},iso:{z:1.2,c:[OX,OY,OZ]}},top:{flip:false},front:{flip:false},side:{flip:false},iso:{az:35,el:28}};
+var VIEWS=["top","front","side","iso"];
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function clamp(v,a,b){return v<a?a:v>b?b:v;}
+function cur(){return project.pods[project.cur];}
+
+/* ---------- solids to start from ---------- */
+function mk(name,V,F){return {name:name,stats:{vmax:100,acc:5,hdl:8,arm:3},V:V.map(function(v){return [v[0]+OX,v[1]+OY,v[2]+OZ];}),F:F.map(function(f){return {v:f,ds:0};})};}
+function solid(kind){
+  var p;
+  if(kind==="box")p=mk("BOX",[[-24,10,36],[-24,10,-36],[24,10,-36],[24,10,36],[-24,-6,36],[-24,-6,-36],[24,-6,-36],[24,-6,36]],
+    [[0,1,2,3],[4,7,6,5],[0,3,7,4],[2,1,5,6],[3,2,6,7],[1,0,4,5]]);
+  else if(kind==="tetra")p=mk("TETRA",[[0,2,44],[-22,-2,-30],[22,-2,-30],[0,18,-18]],[[0,1,2],[0,3,1],[0,2,3],[1,3,2]]);
+  else p=mk("DIAMOND",[[0,0,44],[-24,0,-8],[24,0,-8],[0,12,-8],[0,-8,-8],[0,0,-34]],
+    [[0,1,3],[0,3,2],[0,2,4],[0,4,1],[5,3,1],[5,2,3],[5,4,2],[5,1,4]]);
+  p.F.forEach(function(f,i){orient(p,f);});
+  return p;
+}
+function sub(a,b){return [a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function norm(a){var l=Math.sqrt(dot(a,a));return l?[a[0]/l,a[1]/l,a[2]/l]:[0,0,0];}
+function centre(p){var c=[0,0,0];p.V.forEach(function(v){c[0]+=v[0];c[1]+=v[1];c[2]+=v[2];});return [c[0]/p.V.length,c[1]/p.V.length,c[2]/p.V.length];}
+function faceN(p,f){var a=p.V[f.v[0]],b=p.V[f.v[1]],c=p.V[f.v[2]];return cross(sub(b,a),sub(c,a));} // outwards when the corners go the way the game wants (the same as the game's models)
+function faceC(p,f){var c=[0,0,0];f.v.forEach(function(i){var v=p.V[i];c[0]+=v[0];c[1]+=v[1];c[2]+=v[2];});return [c[0]/f.v.length,c[1]/f.v.length,c[2]/f.v.length];}
+function orient(p,f){if(dot(faceN(p,f),sub(faceC(p,f),centre(p)))<0)f.v.reverse();}
+
+/* ---------- editing: points, lines, faces ---------- */
+function edges(p){
+  var m={},out=[];
+  p.F.forEach(function(f,fi){var n=f.v.length;for(var k=0;k<n;k++){var a=f.v[k],b=f.v[(k+1)%n],key=Math.min(a,b)+"-"+Math.max(a,b);
+    if(!m[key]){m[key]={a:Math.min(a,b),b:Math.max(a,b),f:[]};out.push(m[key]);}m[key].f.push(fi);}});
+  return out;
+}
+function hasEdge(p,a,b){return edges(p).some(function(e){return e.a===Math.min(a,b)&&e.b===Math.max(a,b);});}
+function partner(p,i){
+  var v=p.V[i];if(Math.abs(v[0]-OX)<0.5)return -1;
+  for(var j=0;j<p.V.length;j++){if(j===i)continue;var w=p.V[j];if(Math.abs(w[0]+v[0]-2*OX)<0.5&&Math.abs(w[1]-v[1])<0.5&&Math.abs(w[2]-v[2])<0.5)return j;}
+  return -1;
+}
+function mirrorOf(p,i){var j=partner(p,i);return Math.abs(p.V[i][0]-OX)<0.5?i:j;} // a centre point is its own mirror
+function splitEdge(p,a,b,pos){ // a new point on the line a-b: every face along the line gets it
+  var n=p.V.length;p.V.push(pos);
+  var add=[];
+  p.F.forEach(function(f){
+    var L=f.v,k=-1;
+    for(var i=0;i<L.length;i++){var x=L[i],y=L[(i+1)%L.length];if((x===a&&y===b)||(x===b&&y===a)){k=i;break;}}
+    if(k<0)return;
+    L.splice(k+1,0,n);
+    if(L.length>MAXC){ // 5 corners: a triangle and a quad
+      var r=[];for(var q=0;q<5;q++)r.push(L[(k+1+q)%5]);   // starts with the new point
+      f.v=[r[0],r[1],r[2]];add.push({v:[r[0],r[2],r[3],r[4]],ds:f.ds});
+    }
+  });
+  p.F=p.F.concat(add);
+  return n;
+}
+function addPoint(t,mid){ // on the selected line, at t (0..1) from a to b
+  var p=cur();if(!selE)return;snap();
+  var a=selE[0],b=selE[1],A=p.V[a],B=p.V[b];
+  var pos=[0,1,2].map(function(k){return Math.round(A[k]+(B[k]-A[k])*t);});
+  var ma=-1,mb=-1,doMir=false;
+  if(ui.mirror){ma=mirrorOf(p,a);mb=mirrorOf(p,b);doMir=ma>=0&&mb>=0&&!(ma===b&&mb===a)&&!(ma===a&&mb===b)&&hasEdge(p,ma,mb);}
+  var n=splitEdge(p,a,b,pos);selV=[n];selE=null;selF=-1;
+  if(doMir){
+    var A2=p.V[ma],B2=p.V[mb],pos2=[0,1,2].map(function(k){return Math.round(A2[k]+(B2[k]-A2[k])*t);});
+    splitEdge(p,ma,mb,pos2);
+  }
+  sync();
+}
+function delVerts(list){
+  var p=cur();if(!list.length)return;snap();
+  var del={};list.forEach(function(i){del[i]=1;if(ui.mirror){var m=partner(p,i);if(m>=0)del[m]=1;}});
+  if(p.V.length-Object.keys(del).length<4){say("A pod needs at least 4 points.",true);undoStack.pop();return;}
+  var map=[],nv=[];p.V.forEach(function(v,i){if(del[i])map.push(-1);else{map.push(nv.length);nv.push(v);}});
+  p.F.forEach(function(f){f.v=f.v.filter(function(i){return !del[i];}).map(function(i){return map[i];});});
+  p.F=p.F.filter(function(f){return f.v.length>=3;});
+  p.V=nv;selV=[];selE=null;selF=-1;sync();
+}
+function swapV(p,i,j){if(i===j)return;var t=p.V[i];p.V[i]=p.V[j];p.V[j]=t;p.F.forEach(function(f){f.v=f.v.map(function(k){return k===i?j:(k===j?i:k);});});}
+function addLine(){
+  var p=cur();if(selV.length!==2){say("Select exactly 2 points (shift+click) to draw a line between them.",true);return;}
+  var a=selV[0],b=selV[1];
+  if(hasEdge(p,a,b)){say("Those points already have a line.",true);return;}
+  var fi=-1;
+  p.F.forEach(function(f,i){if(fi<0&&f.v.indexOf(a)>=0&&f.v.indexOf(b)>=0)fi=i;});
+  if(fi<0){say("No face contains both points. Lines belong to faces: select 3 or 4 points and press Make face (new lines appear with it).",true);return;}
+  if(p.F.length>=MAXF){say("Already at the face limit ("+MAXF+").",true);return;}
+  snap();var f=p.F[fi],L=f.v,i=L.indexOf(a),j=L.indexOf(b);
+  if(i>j){var t=i;i=j;j=t;}
+  var A=[],B=[];for(var k=i;k<=j;k++)A.push(L[k]);
+  for(k=j;k<=i+L.length;k++)B.push(L[k%L.length]);
+  f.v=A;p.F.push({v:B,ds:f.ds});selV=[];selE=[Math.min(a,b),Math.max(a,b)];selF=-1;sync();say("Line added: the face was split in two.",false);
+}
+function makeFace(){
+  var p=cur();if(selV.length<3||selV.length>MAXC){say("Select 3 or 4 points (shift+click), then make a face.",true);return;}
+  snap();var f={v:selV.slice(),ds:0};orient(p,f);p.F.push(f);selF=p.F.length-1;sync();
+}
+
+/* ---------- the views ---------- */
+function basis(name){
+  if(name==="top")return ui.top.flip?{r:[1,0,0],u:[0,0,-1],t:[0,-1,0]}:{r:[1,0,0],u:[0,0,1],t:[0,1,0]};
+  if(name==="front")return ui.front.flip?{r:[1,0,0],u:[0,1,0],t:[0,0,-1]}:{r:[-1,0,0],u:[0,1,0],t:[0,0,1]};
+  if(name==="side")return ui.side.flip?{r:[0,0,1],u:[0,1,0],t:[1,0,0]}:{r:[0,0,-1],u:[0,1,0],t:[-1,0,0]};
+  var a=ui.iso.az*Math.PI/180,e=ui.iso.el*Math.PI/180;
+  return {r:[-Math.cos(a),0,Math.sin(a)],u:[-Math.sin(e)*Math.sin(a),Math.cos(e),-Math.sin(e)*Math.cos(a)],t:[Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)]};
+}
+var TITLES={top:"Top",front:"Front",side:"Left",iso:"Isometric"};
+function viewTitle(n){if(n==="top")return ui.top.flip?"Bottom":"Top";if(n==="front")return ui.front.flip?"Back":"Front";if(n==="side")return ui.side.flip?"Right":"Left";return TITLES[n];}
+var cvs={},hits={};
+function buildViews(){
+  var h="";
+  VIEWS.forEach(function(n){
+    h+='<div id="w_'+n+'"><div class="vbar"><b id="t_'+n+'">'+TITLES[n]+'</b>';
+    if(n==="top")h+='<button id="f_top" title="Top / bottom view">Top &harr; Bottom</button>';
+    if(n==="front")h+='<button id="f_front" title="Front / back view">Front &harr; Back</button>';
+    if(n==="side")h+='<button id="f_side" title="Left / right view">Left &harr; Right</button>';
+    if(n==="iso")h+='<label class="hint">turn</label><input id="isoAz" type="range" min="0" max="360" value="35"><label class="hint">tilt</label><input id="isoEl" type="range" min="5" max="85" value="28" style="width:90px">';
+    h+='<span class="sp"></span><label class="hint">zoom</label><input id="zs_'+n+'" type="range" min="40" max="600" value="120" style="width:90px"><button id="c_'+n+'" title="Put the pod in the middle of this view">Center pod</button><button id="z_'+n+'" title="Make this view bigger / smaller">&#x2922;</button></div>';
+    h+='<div class="stage"><canvas id="cv_'+n+'" width="600" height="340"></canvas><div class="tag" id="tag_'+n+'"></div></div></div>';
+  });
+  $("views").innerHTML=h;
+  VIEWS.forEach(function(n){cvs[n]=$("cv_"+n);hits[n]=null;
+    $("zs_"+n).oninput=function(){ui.vw[n].z=this.value/100;drawAll();};
+    $("c_"+n).onclick=function(){centreView(n);drawAll();};
+    cvs[n].addEventListener("wheel",function(e){e.preventDefault();var w=ui.vw[n];w.z=clamp(w.z*(e.deltaY<0?1.1:1/1.1),.4,6);$("zs_"+n).value=Math.round(w.z*100);drawAll();},{passive:false});
+    $("z_"+n).onclick=function(){ui.big=ui.big===n?null:n;layoutViews();drawAll();};
+    cvs[n].addEventListener("mousedown",function(e){onDown(n,e);});
+    cvs[n].addEventListener("dblclick",function(e){onDbl(n,e);});
+    cvs[n].addEventListener("contextmenu",function(e){e.preventDefault();});
+  });
+  $("f_top").onclick=function(){ui.top.flip=!ui.top.flip;drawAll();};
+  $("f_front").onclick=function(){ui.front.flip=!ui.front.flip;drawAll();};
+  $("f_side").onclick=function(){ui.side.flip=!ui.side.flip;drawAll();};
+  $("isoAz").oninput=function(){ui.iso.az=+this.value;drawAll();};
+  $("isoEl").oninput=function(){ui.iso.el=+this.value;drawAll();};
+  layoutViews();
+}
+function layoutViews(){
+  VIEWS.forEach(function(n){var w=$("w_"+n);w.className=ui.big?(ui.big===n?"big":"hid"):"";});
+  VIEWS.forEach(function(n){var c=cvs[n],w=c.parentNode.clientWidth||600;c.width=Math.max(300,w);c.height=ui.big===n?Math.max(420,Math.round(c.width*.62)):Math.round(Math.max(300,w)*.58);});
+}
+function fit(n){var c=cvs[n],w=ui.vw[n];return {W:c.width,H:c.height,sc:w.z*Math.min(c.width,c.height)/(2*RANGE),ox:c.width/2,oy:c.height/2+6,c:w.c};}
+function proj(n,B,F,v){return [F.ox+(dot(v,B.r)-dot(F.c,B.r))*F.sc,F.oy-(dot(v,B.u)-dot(F.c,B.u))*F.sc,dot(v,B.t)];}
+function axisOf(a){var i=a.map(Math.abs).indexOf(1);return {i:i,s:a[i]};}
+function centreView(n){var p=cur(),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];p.V.forEach(function(v){for(var k=0;k<3;k++){lo[k]=Math.min(lo[k],v[k]);hi[k]=Math.max(hi[k],v[k]);}});ui.vw[n].c=[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2];}
+function centreAll(){VIEWS.forEach(centreView);}
+function shadeOf(B,nrm){ // light from above left in front of the camera
+  var L=norm([-.45*B.r[0]+.7*B.u[0]+.55*B.t[0],-.45*B.r[1]+.7*B.u[1]+.55*B.t[1],-.45*B.r[2]+.7*B.u[2]+.55*B.t[2]]);
+  return clamp(dot(norm(nrm),L),-1,1);
+}
+function mix(c0,c1,t){var a=[0,2,4].map(function(i){return parseInt(c0.substr(1+i,2),16);}),b=[0,2,4].map(function(i){return parseInt(c1.substr(1+i,2),16);});
+  return "rgb("+a.map(function(x,i){return Math.round(x+(b[i]-x)*t);}).join(",")+")";}
+function drawView(n){
+  var c=cvs[n],cx=c.getContext("2d"),F=fit(n),B=basis(n),p=cur(),W=F.W,H=F.H;
+  cx.setTransform(1,0,0,1,0,0);cx.fillStyle="#fff";cx.fillRect(0,0,W,H);
+  cx.lineWidth=1;
+  if(n!=="iso"){
+    var ar=axisOf(B.r),au=axisOf(B.u),X=function(w){return F.ox+ar.s*(w-F.c[ar.i])*F.sc;},Y=function(w){return F.oy-au.s*(w-F.c[au.i])*F.sc;};
+    var xa=Math.min(X(0),X(LIM)),xb=Math.max(X(0),X(LIM)),ya=Math.min(Y(0),Y(LIM)),yb=Math.max(Y(0),Y(LIM));
+    cx.fillStyle="#ece9e4";cx.fillRect(0,0,W,H);cx.fillStyle="#fff";cx.fillRect(xa,ya,xb-xa,yb-ya);
+    for(var g=0;g<=LIM;g+=10){cx.strokeStyle=(g%50===0)?"#cfc8c2":"#ece9e4";
+      cx.beginPath();cx.moveTo(X(g),ya);cx.lineTo(X(g),yb);cx.stroke();cx.beginPath();cx.moveTo(xa,Y(g));cx.lineTo(xb,Y(g));cx.stroke();}
+    cx.strokeStyle="#8a7d79";cx.lineWidth=2;cx.strokeRect(xa,ya,xb-xa,yb-ya);cx.lineWidth=1;
+    cx.fillStyle=MUTED;cx.font="10px ui-monospace,monospace";cx.fillText("0",Math.max(2,xa+3),Math.min(H-2,yb-3));
+    cx.fillText(String(LIM),Math.max(2,Math.min(W-26,xb-24)),Math.min(H-2,yb-3));
+    if(ui.mirror&&(ar.i===0||au.i===0)){cx.save();cx.strokeStyle=KP;cx.setLineDash([6,4]);cx.beginPath();
+      if(ar.i===0){cx.moveTo(X(OX),ya);cx.lineTo(X(OX),yb);}else{cx.moveTo(xa,Y(OX));cx.lineTo(xb,Y(OX));}cx.stroke();cx.restore();}
+  }else{
+    cx.strokeStyle="#e6e2dd";
+    for(var gi=0;gi<=LIM;gi+=10){[[[gi,0,0],[gi,0,LIM]],[[0,0,gi],[LIM,0,gi]]].forEach(function(l){var a=proj(n,B,F,l[0]),b=proj(n,B,F,l[1]);cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke();});}
+    [["X","#c0392b",[50,0,0]],["Y","#3d7a3d",[0,50,0]],["Z","#2a5d9f",[0,0,50]]].forEach(function(ax){var a=proj(n,B,F,[0,0,0]),b=proj(n,B,F,ax[2]);cx.strokeStyle=ax[1];cx.fillStyle=ax[1];cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke();cx.font="bold 11px sans-serif";cx.fillText(ax[0],b[0]+3,b[1]-3);});
+  }
+  // labels of the axes in the flat views
+  cx.fillStyle=MUTED;cx.font="11px ui-monospace,monospace";
+  if(n!=="iso"){var rl=["x","y","z"][B.r.map(Math.abs).indexOf(1)],ul=["x","y","z"][B.u.map(Math.abs).indexOf(1)],rs=B.r.reduce(function(s,v){return s+v;},0)>0?"+":"-",us=B.u.reduce(function(s,v){return s+v;},0)>0?"+":"-";
+    cx.fillText("right = "+rs+rl,8,H-8);cx.fillText("up = "+us+ul,8,H-22);}
+  var P=p.V.map(function(v){return proj(n,B,F,v);});
+  // faces, far to near
+  var order=p.F.map(function(f,i){var d=0;f.v.forEach(function(k){d+=P[k][2];});return {i:i,d:d/f.v.length};}).sort(function(a,b){return a.d-b.d;});
+  var fe={};
+  order.forEach(function(o){
+    var f=p.F[o.i],nr=faceN(p,f),face=dot(nr,B.t),back=face<0&&!f.ds;
+    fe[o.i]=back;
+    cx.beginPath();f.v.forEach(function(k,q){if(!q)cx.moveTo(P[k][0],P[k][1]);else cx.lineTo(P[k][0],P[k][1]);});cx.closePath();
+    if(back){cx.fillStyle="rgba(74,59,58,.05)";cx.fill();}
+    else{var s=shadeOf(B,face<0?[-nr[0],-nr[1],-nr[2]]:nr);cx.fillStyle=mix("#6b5f5e","#fefefd",clamp((s+.25)/1.15,0,1));cx.fill();}
+    if(o.i===selF){cx.fillStyle="rgba(224,138,30,.45)";cx.fill();cx.strokeStyle=KP;cx.lineWidth=2;cx.stroke();}
+  });
+  // lines
+  var E=edges(p);
+  E.forEach(function(e){
+    var vis=e.f.some(function(fi){return !fe[fi];}),a=P[e.a],b=P[e.b],sl=selE&&selE[0]===e.a&&selE[1]===e.b;
+    cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);
+    cx.setLineDash(vis?[]:[3,3]);cx.strokeStyle=sl?KP:(vis?INK:"#b5aaa6");cx.lineWidth=sl?3:(vis?1.5:1);cx.stroke();cx.setLineDash([]);
+  });
+  // points
+  var primary=selV.length?selV[selV.length-1]:-1,pm=primary>=0&&ui.mirror?partner(p,primary):-1;
+  P.forEach(function(q,i){
+    var isSel=selV.indexOf(i)>=0,r=i<3?5:4;
+    cx.beginPath();cx.arc(q[0],q[1],isSel?r+2:r,0,7);
+    cx.fillStyle=isSel?KP:(i===pm?KP2:(i<3?"#2a5d9f":"#fefefd"));cx.fill();cx.lineWidth=2;cx.strokeStyle=INK;cx.stroke();
+    if(ui.labels){cx.fillStyle=INK;cx.font="bold 11px sans-serif";cx.fillText((i===0?"N ":i===1?"L ":i===2?"R ":"")+i,q[0]+7,q[1]-6);}
+  });
+  hits[n]={P:P,E:E,F:F,B:B};
+  $("tag_"+n).textContent=n==="iso"?"turn the pod with the slider - select only":"drag a point - click a line - double click a line to add a point";
+  $("t_"+n).textContent=viewTitle(n);
+}
+function drawAll(){if(!project)return;VIEWS.forEach(function(n){if(!ui.big||ui.big===n)drawView(n);});}
+
+/* ---------- mouse ---------- */
+function mxy(n,e){var c=cvs[n],r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height];}
+function hitPoint(n,m){var h=hits[n],best=-1,bd=11,bz=-1e9;if(!h)return -1;
+  h.P.forEach(function(q,i){var d=Math.hypot(q[0]-m[0],q[1]-m[1]);if(d<bd||(d<bd+3&&q[2]>bz&&best>=0&&d<11)){if(d<bd||best<0){bd=Math.min(bd,d);}best=i;bz=q[2];}});
+  // among the points under the mouse prefer the nearest to the camera
+  var cand=[];h.P.forEach(function(q,i){if(Math.hypot(q[0]-m[0],q[1]-m[1])<11)cand.push(i);});
+  if(cand.length>1){cand.sort(function(a,b){return h.P[b][2]-h.P[a][2];});return cand[0];}
+  return cand.length?cand[0]:-1;}
+function segDist(m,a,b){var dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,t=l?clamp(((m[0]-a[0])*dx+(m[1]-a[1])*dy)/l,0,1):0;return {d:Math.hypot(a[0]+dx*t-m[0],a[1]+dy*t-m[1]),t:t};}
+function hitEdge(n,m){var h=hits[n],best=null,bd=7;if(!h)return null;
+  h.E.forEach(function(e){var s=segDist(m,h.P[e.a],h.P[e.b]);if(s.d<bd){bd=s.d;best={e:e,t:s.t};}});return best;}
+function inPoly(P,f,m){var c=false,L=f.v;for(var i=0,j=L.length-1;i<L.length;j=i++){var a=P[L[i]],b=P[L[j]];if((a[1]>m[1])!==(b[1]>m[1])&&m[0]<(b[0]-a[0])*(m[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+function hitFace(n,m){var h=hits[n],p=cur(),best=-1,bz=-1e9;if(!h)return -1;
+  p.F.forEach(function(f,i){if(inPoly(h.P,f,m)){var d=0;f.v.forEach(function(k){d+=h.P[k][2];});d/=f.v.length;if(d>bz){bz=d;best=i;}}});return best;}
+function onDown(n,e){
+  if(e.button===2){var hp=hitPoint(n,mxy(n,e));if(hp>=0){selV=[hp];delVerts([hp]);}return;}
+  if(e.button!==0)return;
+  var m=mxy(n,e),p=cur(),hp=hitPoint(n,m);
+  if(hp>=0){
+    if(e.shiftKey){var k=selV.indexOf(hp);if(k>=0)selV.splice(k,1);else selV.push(hp);}
+    else if(selV.indexOf(hp)<0||selV.length>1)selV=[hp];
+    selE=null;selF=-1;sync(true);
+    if(n!=="iso"&&!e.shiftKey){drag={n:n,v:hp,pm:ui.mirror?partner(p,hp):-1,v0:p.V[hp].slice(),moved:false};}
+    return;
+  }
+  var he=hitEdge(n,m);
+  if(he){selE=[he.e.a,he.e.b];selV=[];selF=-1;sync(true);return;}
+  var hf=hitFace(n,m);
+  selV=e.shiftKey?selV:[];selE=null;selF=hf;sync(true);
+  var Fh=hits[n].F;pan={n:n,m:m,c0:Fh.c.slice(),B:hits[n].B,sc:Fh.sc};
+}
+function onDbl(n,e){
+  var m=mxy(n,e),he=hitEdge(n,m);if(!he)return;
+  if(hitPoint(n,m)>=0)return;
+  selE=[he.e.a,he.e.b];addPoint(clamp(he.t,0.08,0.92));
+}
+document.addEventListener("mousemove",function(e){
+  if(pan){var mm=mxy(pan.n,e),dx=mm[0]-pan.m[0],dy=mm[1]-pan.m[1],B2=pan.B,c=pan.c0.slice();for(var k=0;k<3;k++)c[k]=pan.c0[k]-B2.r[k]*dx/pan.sc+B2.u[k]*dy/pan.sc;ui.vw[pan.n].c=c;drawAll();return;}
+  if(!drag)return;var n=drag.n,h=hits[n];if(!h)return;var m=mxy(n,e),p=cur(),B=h.B,F=h.F;
+  var s=(m[0]-F.ox)/F.sc+dot(F.c,B.r),u=(F.oy-m[1])/F.sc+dot(F.c,B.u);
+  var V0=drag.v0,sr=dot(V0,B.r),su=dot(V0,B.u),nv=V0.slice();
+  var gs=ui.snap;
+  [[B.r,s-sr],[B.u,u-su]].forEach(function(a){for(var k=0;k<3;k++)if(a[0][k]!==0)nv[k]=V0[k]+a[0][k]*a[1];});
+  for(var k=0;k<3;k++)if(nv[k]!==V0[k])nv[k]=clamp(Math.round(nv[k]/gs)*gs,0,LIM);
+  if(!drag.moved){if(nv[0]===V0[0]&&nv[1]===V0[1]&&nv[2]===V0[2])return;snap();drag.moved=true;}
+  if(ui.mirror&&Math.abs(V0[0]-OX)<0.5)nv[0]=OX;
+  p.V[drag.v]=nv;
+  if(drag.pm>=0)p.V[drag.pm]=[2*OX-nv[0],nv[1],nv[2]];
+  sync(true);
+});
+document.addEventListener("mouseup",function(){pan=null;if(drag){var mv=drag.moved;drag=null;if(mv){sync();}}});
+
+/* ---------- project ---------- */
+function snap(){undoStack.push(JSON.stringify(project));if(undoStack.length>100)undoStack.shift();}
+function undo(){if(!undoStack.length)return;project=JSON.parse(undoStack.pop());selV=[];selE=null;selF=-1;refresh();}
+function save(){try{localStorage.setItem("dash45_pods_v1",JSON.stringify(project));}catch(e){}}
+function say(t,bad){var m=$("msg");m.textContent=t;m.className="hint "+(bad?"bad":"ok");}
+function sync(light){ // after any change
+  panels();drawAll();if(!light){save();exportText();}
+}
+function refresh(){listPods();panels();drawAll();save();exportText();}
+function listPods(){
+  var s=$("podList");s.innerHTML="";
+  project.pods.forEach(function(p,i){var o=document.createElement("option");o.value=i;o.textContent=(i+1)+". "+p.name;s.appendChild(o);});
+  s.value=project.cur;$("selPod").textContent="("+project.pods.length+")";
+}
+function checks(p){
+  var w=[],bytes=0,maxc=0,big=0,low=0;
+  p.F.forEach(function(f){bytes+=f.v.length+4;maxc=Math.max(maxc,f.v.length);});
+  p.V.forEach(function(v){big=Math.max(big,v[0],v[1],v[2]);low=Math.min(low,v[0],v[1],v[2]);});
+  if(p.V.length>MAXV)w.push("Too many points: the game has room for "+MAXV+" (MAX_V).");
+  if(p.F.length>MAXF)w.push("Too many faces: the game has room for "+MAXF+" (MAX_F).");
+  if(maxc>MAXC)w.push("A face has more than "+MAXC+" corners.");
+  if(bytes>MAXB)w.push("The face list is "+bytes+" bytes: it must stay below 256.");
+  if(low<0||big>LIM)w.push("A point lies outside 0..110 (imported from a bigger pod?). Move it inside the box.");
+  if(p.V.length<4)w.push("A pod needs at least 4 points.");
+  p.F.forEach(function(f,i){var n=faceN(p,f);if(dot(n,n)<1)w.push("Face "+i+" has no area.");});
+  return {w:w,bytes:bytes,big:big};
+}
+function panels(){
+  var p=cur(),k=checks(p);
+  $("pName").value=p.name;["vmax","acc","hdl","arm"].forEach(function(s){var id="s"+s.charAt(0).toUpperCase()+s.slice(1);if(document.activeElement!==$(id))$(id).value=p.stats[s];});
+  $("stats").innerHTML='Points: <b class="'+(p.V.length>MAXV?"bad":"ok")+'">'+p.V.length+'</b> / '+MAXV+'<br>Faces: <b class="'+(p.F.length>MAXF?"bad":"ok")+'">'+p.F.length+'</b> / '+MAXF+'<br>Face data: <b class="'+(k.bytes>MAXB?"bad":"ok")+'">'+k.bytes+'</b> bytes (+ '+(p.V.length*3)+' for the points)<br>In flash: <b>'+(k.bytes+p.V.length*3)+'</b> bytes for this pod<br>Far triangle: points 0, 1, 2 (nose, rear left, rear right)';
+  $("warn").innerHTML=k.w.map(function(t){return "<li>"+t+"</li>";}).join("");
+  var pv=selV.length?selV[selV.length-1]:-1;
+  ["X","Y","Z"].forEach(function(a,i){var el=$("pt"+a);el.disabled=pv<0;if(document.activeElement!==el)el.value=pv>=0?p.V[pv][i]:"";});
+  $("selPt").textContent=pv>=0?("#"+pv+(selV.length>1?" (+"+(selV.length-1)+")":"")):(selE?("line "+selE[0]+" - "+selE[1]):"");
+  $("btnAddPt").disabled=!selE;$("btnDelPt").disabled=selV.length===0;$("btnFace").disabled=selV.length<3||selV.length>MAXC;$("btnLine").disabled=selV.length!==2;
+  ["btnV0","btnV1","btnV2"].forEach(function(id){$(id).disabled=pv<0;});
+  var t='<tr><th>#</th><th>corners</th><th>2-sided</th></tr>';
+  p.F.forEach(function(f,i){t+='<tr class="'+(i===selF?"sel":"")+'"><td class="n" data-f="'+i+'">'+i+'</td><td data-f="'+i+'" style="cursor:pointer">'+f.v.join(" ")+'</td><td><input type="checkbox" data-d="'+i+'" '+(f.ds?"checked":"")+'></td></tr>';});
+  $("faceTable").innerHTML=t;$("fCount").textContent="("+p.F.length+")";
+  $("btnFlip").disabled=selF<0;$("btnFaceDel").disabled=selF<0;
+}
+$("faceTable").addEventListener("click",function(e){var f=e.target.getAttribute("data-f");if(f!==null){selF=+f;selV=[];selE=null;sync(true);}});
+$("faceTable").addEventListener("change",function(e){var d=e.target.getAttribute("data-d");if(d!==null){snap();cur().F[+d].ds=e.target.checked?1:0;sync();}});
+
+/* ---------- inputs ---------- */
+$("podList").onchange=function(){project.cur=+this.value;selV=[];selE=null;selF=-1;centreAll();refresh();};
+$("pName").oninput=function(){snap();cur().name=this.value.toUpperCase().replace(/[^A-Z0-9 ]/g,"").slice(0,12);listPods();sync();};
+[["sVmax","vmax"],["sAcc","acc"],["sHdl","hdl"],["sArm","arm"]].forEach(function(a){$(a[0]).onchange=function(){snap();cur().stats[a[1]]=clamp(Math.round(+this.value||1),1,255);sync();};});
+["X","Y","Z"].forEach(function(a,i){$("pt"+a).onchange=function(){
+  var p=cur(),pv=selV[selV.length-1];if(pv===undefined)return;snap();
+  var pm=ui.mirror?partner(p,pv):-1,centre0=Math.abs(p.V[pv][0]-OX)<0.5;
+  var v=clamp(Math.round(+this.value||0),0,LIM);if(i===0&&ui.mirror&&centre0)v=OX;
+  p.V[pv][i]=v;if(pm>=0)p.V[pm][i]=i===0?2*OX-v:v;sync();};});
+$("optMirror").onchange=function(){ui.mirror=this.checked;drawAll();};
+$("optSnap").onchange=function(){ui.snap=+this.value;};
+$("optLabels").onchange=function(){ui.labels=this.checked;drawAll();};
+$("btnAddPt").onclick=function(){addPoint(.5);};
+$("btnDelPt").onclick=function(){delVerts(selV.slice());};
+$("btnFace").onclick=makeFace;$("btnLine").onclick=addLine;
+$("btnFlip").onclick=function(){if(selF<0)return;snap();cur().F[selF].v.reverse();sync();};
+$("btnFaceDel").onclick=function(){if(selF<0)return;snap();cur().F.splice(selF,1);selF=-1;sync();};
+[["btnV0",0],["btnV1",1],["btnV2",2]].forEach(function(a){$(a[0]).onclick=function(){var pv=selV[selV.length-1];if(pv===undefined)return;snap();swapV(cur(),pv,a[1]);selV=[a[1]];sync();};});
+function newPod(){snap();var p=solid($("solid").value);var names={};project.pods.forEach(function(q){names[q.name]=1;});
+  var base=p.name,i=2;while(names[p.name])p.name=base+" "+(i++);project.pods.push(p);project.cur=project.pods.length-1;selV=[];selE=null;selF=-1;centreAll();refresh();}
+$("btnNew").onclick=newPod;$("btnNew2").onclick=newPod;
+$("btnDup").onclick=function(){snap();var p=clone(cur());p.name=(p.name+" 2").slice(0,12);project.pods.splice(project.cur+1,0,p);project.cur++;refresh();};
+$("btnRemove").onclick=function(){if(project.pods.length<2){say("The game needs at least one pod.",true);return;}snap();project.pods.splice(project.cur,1);project.cur=Math.min(project.cur,project.pods.length-1);selV=[];selE=null;selF=-1;centreAll();refresh();};
+$("btnUp").onclick=function(){var i=project.cur;if(i<1)return;snap();var t=project.pods[i];project.pods[i]=project.pods[i-1];project.pods[i-1]=t;project.cur--;refresh();};
+$("btnDown").onclick=function(){var i=project.cur;if(i>=project.pods.length-1)return;snap();var t=project.pods[i];project.pods[i]=project.pods[i+1];project.pods[i+1]=t;project.cur++;refresh();};
+$("btnUndo").onclick=undo;
+document.addEventListener("keydown",function(e){
+  var tag=(e.target.tagName||"").toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&e.key==="z"){e.preventDefault();undo();return;}
+  if(tag==="input"||tag==="textarea"||tag==="select")return;
+  if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();if(selV.length)delVerts(selV.slice());else if(selF>=0)$("btnFaceDel").click();}
+});
+
+/* ---------- export / import: models.h as the game reads it ---------- */
+function ident(n){return "s"+n.replace(/[^A-Za-z0-9]/g,"").toUpperCase();}
+function pad(s,n){while(s.length<n)s+=" ";return s;}
+function exportText(){
+  var s="// generated by the DASH 45 pod editor - do not edit"+NL+"#ifndef MODELS_H"+NL+"#define MODELS_H"+NL+NL;
+  s+="// vertices: x,y,z uint8 0..100, never negative. The game subtracts the model origin below. x right, y up, z forward."+NL+"// verts 0,1,2 = nose, rear-left, rear-right (far LOD triangle)"+NL+"#define MDL_OX "+OX+NL+"#define MDL_OY "+OY+NL+"#define MDL_OZ "+OZ+NL+"#define MDL_NBIAS "+NB+NL;
+  s+="// faces: header byte (flags<<4 | vertex count), then the indices, then the normal (3 bytes, each = component*127 + MDL_NBIAS). flags bit0 = double sided"+NL+NL;
+  project.pods.forEach(function(p,i){
+    var vs=[],fs=[];p.V.forEach(function(v){vs.push(v[0],v[1],v[2]);});
+    p.F.forEach(function(f){fs.push((f.ds?16:0)|f.v.length);f.v.forEach(function(k){fs.push(k);});var n=norm(faceN(p,f));n.forEach(function(c){fs.push(Math.round(c*127)+NB);});});
+    s+="// "+p.name+": "+p.V.length+" verts, "+p.F.length+" faces"+NL;
+    s+="#define MDL"+i+"_NV "+p.V.length+NL+"#define MDL"+i+"_NF "+p.F.length+NL;
+    s+="const uint8_t PROGMEM mdl"+i+"_v[] = {"+vs.join(",")+"};"+NL;
+    s+="const uint8_t PROGMEM mdl"+i+"_f[] = {"+fs.join(",")+"};"+NL+NL;
+  });
+  var idx=project.pods.map(function(p,i){return i;});
+  s+="const uint8_t * const PROGMEM mdlVerts[] = {"+idx.map(function(i){return "mdl"+i+"_v";}).join(",")+"};"+NL;
+  s+="const uint8_t * const PROGMEM mdlFaces[] = {"+idx.map(function(i){return "mdl"+i+"_f";}).join(",")+"};"+NL;
+  ["NV","NF"].forEach(function(k){s+="const uint8_t PROGMEM mdl"+k+"[] = {"+idx.map(function(i){return "MDL"+i+"_"+k;}).join(",")+"};"+NL;});
+  s+=NL+"#endif"+NL;
+  $("out").value=s;
+  var t="// globals.h"+NL+"#define POD_COUNT                    "+project.pods.length+NL+NL+"// race.h"+NL;
+  t+="const PodStat PROGMEM podStat[POD_COUNT] = { "+project.pods.map(function(p){return "{"+[p.stats.vmax,p.stats.acc,p.stats.hdl,p.stats.arm].join(", ")+"}";}).join(", ")+" };"+NL+NL;
+  project.pods.forEach(function(p){t+="const char "+pad(ident(p.name)+"[]",9)+"PROGMEM = \""+p.name+"\";"+NL;});
+  t+="const char * const PROGMEM podName[POD_COUNT] = { "+project.pods.map(function(p){return ident(p.name);}).join(", ")+" };"+NL;
+  $("out2").value=t;
+}
+function parseList(txt){return txt.split(",").map(function(x){return parseInt(x,10);}).filter(function(x){return !isNaN(x);});}
+function importText(txt){
+  var re=/mdl(\d+)_v\[\]\s*=\s*\{([^}]*)\}/g,m,vs={},fs={},names=[],pods=[];
+  while((m=re.exec(txt)))vs[+m[1]]=parseList(m[2]);
+  re=/mdl(\d+)_f\[\]\s*=\s*\{([^}]*)\}/g;while((m=re.exec(txt)))fs[+m[1]]=parseList(m[2]);
+  re=/\/\/\s*([A-Za-z0-9 ]+?):\s*\d+\s+verts/g;while((m=re.exec(txt)))names.push(m[1].trim());
+  var uns=/MDL_OX/.test(txt),ids=Object.keys(vs).map(Number).sort(function(a,b){return a-b;});
+  ids.forEach(function(id,k){
+    var V=[],a=vs[id];for(var i=0;i+2<a.length;i+=3)V.push(uns?[a[i],a[i+1],a[i+2]]:[a[i]+OX,a[i+1]+OY,a[i+2]+OZ]);
+    var f=fs[id]||[],F=[];
+    function walk(extra){var out=[],i=0;while(i<f.length){var n=f[i]&15,ds=(f[i]>>4)&1;if(n<3)return null;var L=f.slice(i+1,i+1+n);if(L.length<n||L.some(function(x){return x>=V.length;}))return null;out.push({v:L,ds:ds});i+=n+1+extra;}return i===f.length?out:null;}
+    F=walk(3)||walk(0)||[];
+    pods.push({name:(names[k]||("POD "+(k+1))).toUpperCase().slice(0,12),stats:{vmax:100,acc:5,hdl:8,arm:3},V:V,F:F});
+  });
+  if(!pods.length){say("No models found in that text (looking for mdl0_v[] and mdl0_f[]).",true);return;}
+  var st=/podStat\s*\[[^\]]*\]\s*=\s*\{([^;]*)\}\s*;/.exec(txt);
+  if(st){var q=st[1].match(/\{[^}]*\}/g)||[];q.forEach(function(g,i){var n=parseList(g);if(pods[i]&&n.length>=4)pods[i].stats={vmax:n[0],acc:n[1],hdl:n[2],arm:n[3]};});}
+  var nm=/podName\s*\[[^\]]*\]\s*=\s*\{([^}]*)\}/.exec(txt);
+  if(nm){var ids2=nm[1].split(",").map(function(x){return x.trim();}),strs={},r2=/const\s+char\s+(\w+)\s*\[\]\s*PROGMEM\s*=\s*"([^"]+)"/g,mm;while((mm=r2.exec(txt)))strs[mm[1]]=mm[2];
+    ids2.forEach(function(id,i){if(pods[i]&&strs[id])pods[i].name=strs[id].toUpperCase().slice(0,12);});}
+  snap();project={pods:pods,cur:0};selV=[];selE=null;selF=-1;centreAll();refresh();say("Imported "+pods.length+" pod"+(pods.length>1?"s":"")+".",false);
+}
+$("btnExport").onclick=function(){exportText();say("Export refreshed.",false);};
+$("btnImport").onclick=function(){importText($("out").value+NL+$("out2").value);};
+$("btnImportFile").onclick=function(){$("fileModels").click();};
+$("fileModels").onchange=function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){importText(String(r.result));$("fileModels").value="";};r.readAsText(f);};
+$("btnExportH").onclick=function(){exportText();var blob=new Blob([$("out").value],{type:"text/plain"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="models.h";a.click();URL.revokeObjectURL(a.href);};
+$("btnCopy").onclick=function(){exportText();$("out").select();try{document.execCommand("copy");say("Copied.",false);}catch(e){}};
+window.addEventListener("resize",function(){layoutViews();drawAll();});
+
+/* ---------- start ---------- */
+(function start(){
+  try{var s=localStorage.getItem("dash45_pods_v1");if(s){var pr=JSON.parse(s);if(pr&&pr.pods&&pr.pods.length)project=pr;}}catch(e){}
+  if(!project)project=clone(DEFAULT_PROJECT);
+  buildViews();centreAll();refresh();
+})();
+})();
+</script>
+</body>
+</html>

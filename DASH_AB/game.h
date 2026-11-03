@@ -33,7 +33,6 @@ static void stateGamePlaying()
 #endif
   updateRivals(TRUE);
   raceFrames++;
-  if (shake) shake--;
   uint8_t lap = lapOf(pPos);
   if (lap != lastLap) { lastLap = lap; playBeep(660, 10); }
   renderRace();
