@@ -29,7 +29,7 @@ for i in sorted(vs):
             if len(L) < n or any(x >= len(V) for x in L): return None
             out.append({'v': L, 'ds': (f[p] >> 4) & 1}); p += n + 1 + extra
         return out if p == len(f) else None
-    F = walk(3) or walk(0)
+    F = (walk(0) if ('MDL_OX' in mh and 'MDL_NBIAS' not in mh) else (walk(3) or walk(0)))
     s = stats[i]
     pods.append({'name': strs[ids[i]], 'stats': dict(vmax=s[0], acc=s[1], hdl=s[2], arm=s[3]), 'V': V, 'F': F})
 data = 'var DEFAULT_PROJECT=' + json.dumps({'pods': pods, 'cur': 0}, separators=(',', ':')) + ';'

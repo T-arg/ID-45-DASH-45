@@ -230,6 +230,6 @@ def gen_sin():
 if __name__ == '__main__':
     open(os.path.join(OUT, 'sintab.h'), 'w').write(gen_sin())
     ms, M = gen_models()
-    open(os.path.join(OUT, 'models.h'), 'w').write(ms)
+    # models.h is made by the pod editor (pod-editor/index.html) now: it is not overwritten here
     open(os.path.join(OUT, 'tracks.h'), 'w').write(gen_tracks())
     for m in M: print(m.name, 'verts', len(m.V), 'faces', len(m.F))

@@ -6,14 +6,16 @@
 
 #include "road.h"
 
-#define MAX_V 18
-#define MAX_F 17
-#define NEAR_Z 100                  // rivals further away than this are a white silhouette
+#define MAX_V 12
+#define MAX_F 14
 #define FAR_Z 320                   // beyond this a pod is one triangle
+#define RIVAL_NEAR 40               // a rival is drawn face by face only this close
+
+#define RIVAL_FAR 160               // further it is one small triangle
 #define CULL_SIGN 1                 // flips the culling if a model ever looks inside out
 
 static int8_t mvZ[MAX_V];            // depth of the vertex relative to the pod's middle: only used to sort the faces
-static int16_t msx[MAX_V], msy[MAX_V], shx[3], shy[3];
+static int16_t msx[MAX_V], msy[MAX_V];
 static uint8_t fOff[MAX_F];          // offset of the face in the face list (every model's list is < 256 bytes)
 static int16_t fZ[MAX_F];
 
@@ -34,29 +36,16 @@ static void rotPt(const Rot &r, int8_t &x, int8_t &y, int8_t &z)
   x = x3; y = y2; z = z3;
 }
 
-// how bright a face is, 0 (dark) .. 4 (light): the face normal (stored after the face's indices), turned like the pod, against a light from above left in front
-// (the normal is turned to face the viewer, so the winding of the face does not matter)
-#define LIGHT_X -55
-#define LIGHT_Y 90
-#define LIGHT_Z -70
-static uint8_t faceShade(const Rot &r, const uint8_t *np)
-{
-  int8_t ux = (int8_t)(pgm_read_byte(np) - MDL_NBIAS), uy = (int8_t)(pgm_read_byte(np + 1) - MDL_NBIAS), uz = (int8_t)(pgm_read_byte(np + 2) - MDL_NBIAS);
-  rotPt(r, ux, uy, uz);
-  if (uz > 0) { ux = -ux; uy = -uy; uz = -uz; }
-  int16_t d = (int16_t)(((int16_t)ux * LIGHT_X + (int16_t)uy * LIGHT_Y + (int16_t)uz * LIGHT_Z) >> 7);
-  return d > 80 ? 4 : (d > 45 ? 3 : (d > 10 ? 2 : (d > -25 ? 1 : 0)));
-}
-
+// The outline of the projected points (convex hull, monotone chain). The sorted point list lives in mvZ, the hull in fOff, both free then.
 // ox,oy,oz: where the model is, in camera space. yaw / roll / pitch: 8 bit angles
 // midZ: beyond this distance only the silhouette is drawn (400 = always the full model)
 // drop: how far the road is below the pod (0 = no shadow)
 // Three levels of detail: near = every face, middle = a white silhouette, far = one triangle.
 // All the model maths is 8 bit x 8 bit (muls): model coordinates stay below 100.
-NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, uint8_t yaw, uint8_t roll, uint8_t pitch, int16_t midZ, int16_t drop = 0)
+NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, uint8_t yaw, uint8_t roll, uint8_t pitch)
 {
   if (oz < ZNEAR + 12) return;
-  uint8_t tier = (oz > FAR_Z) ? 2 : (oz > midZ ? 1 : 0);   // 1 = every face, but one scale for all vertices
+  uint8_t tier = planeInv ? (oz > RIVAL_FAR ? 2 : (oz > RIVAL_NEAR ? 1 : 0)) : (oz > FAR_Z ? 2 : 0);   // 1 = triangle and lines, 2 = far: one triangle (1 and 2: one scale for all vertices)
   const uint8_t *v = (const uint8_t *)pgm_read_word(&mdlVerts[mi]);
   uint8_t nv = tier == 2 ? 3 : pgm_read_byte(&mdlNV[mi]);
   Rot rot = { sinA(roll), cosA(roll), sinA(pitch), cosA(pitch), sinA(yaw), cosA(yaw), (roll == 0 && pitch == 0) };
@@ -72,11 +61,27 @@ NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, u
   }
   if (tier == 2)                                              // far: one small triangle, with a one pixel black edge
   {
-    planeFill(msx, msy, 3, 4);
+    planeFill(msx, msy, 3);
     return;
   }
   const uint8_t *f = (const uint8_t *)pgm_read_word(&mdlFaces[mi]);
   uint8_t nf = pgm_read_byte(&mdlNF[mi]), cnt = 0;
+  if (tier == 1)                                              // middle: the outline filled, then every line of the pod once
+  {
+    planeFill(msx, msy, 3);   // the outline (further away: just the far triangle), then the lines
+    uint8_t o = 0;
+    for (uint8_t k = 0; k < nf; k++)
+    {
+      uint8_t n = pgm_read_byte(f + o++) & 15;
+      for (uint8_t q = 0; q < n; q++)
+      {
+        uint8_t a = pgm_read_byte(f + o + q), b = pgm_read_byte(f + o + (q + 1 == n ? 0 : q + 1));
+        if (a < b) line(msx[a], msy[a], msx[b], msy[b], 1);
+      }
+      o += n;
+    }
+    return;
+  }
   uint8_t off = 0;
   for (uint8_t k = 0; k < nf; k++)
   {
@@ -96,9 +101,9 @@ NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, u
       }
       cnt++;
     }
-    off += n + 4;
+    off += n + 1;
   }
-  // the faces, far to near: a dither by the angle to the light, so a pod looks like a solid
+  // the faces, far to near: every face a plain plane with an outline (white with black lines, black with white lines for the rivals)
   for (uint8_t k = 0; k < cnt; k++)
   {
     uint8_t n = pgm_read_byte(f + fOff[k]) & 15;
@@ -108,7 +113,7 @@ NOINLINE static void drawModel(uint8_t mi, int16_t ox, int16_t oy, int16_t oz, u
       uint8_t idx = pgm_read_byte(f + fOff[k] + 1 + q);
       xs[q] = msx[idx]; ys[q] = msy[idx];
     }
-    planeFill(xs, ys, n, tier ? 4 : faceShade(rot, f + fOff[k] + 1 + n));
+    planeFill(xs, ys, n);
   }
 }
 

@@ -9,10 +9,10 @@
 struct PodStat { uint8_t vmax, acc, hdl, arm; };
 const PodStat PROGMEM podStat[POD_COUNT] = { {100, 5, 8, 3}, {92, 6, 10, 4}, {108, 4, 6, 2} };
 
-const char sVIPER[]  PROGMEM = "VIPER";
-const char sMANTA[]  PROGMEM = "MANTA";
-const char sHORNET[] PROGMEM = "HORNET";
-const char * const PROGMEM podName[POD_COUNT] = { sVIPER, sMANTA, sHORNET };
+const char sTETRA[]  PROGMEM = "TETRA";
+const char sDIAMOND[] PROGMEM = "DIAMOND";
+const char sBOX[]    PROGMEM = "BOX";
+const char * const PROGMEM podName[POD_COUNT] = { sTETRA, sDIAMOND, sBOX };
 const char sMESA[]   PROGMEM = "MESA RUN";
 const char sNEON[]   PROGMEM = "NEON CANYON";
 const char sICE[]    PROGMEM = "ICE SPINE";
@@ -20,7 +20,7 @@ const char * const PROGMEM trackName[TRACK_COUNT] = { sMESA, sNEON, sICE };
 
 struct Rival { int32_t pos; int16_t v; int16_t lat; uint8_t model; uint8_t vbase; };
 
-static Rival rivals[NUM_RIVALS + 1];
+static Rival rivals[NUM_RIVALS > 0 ? NUM_RIVALS : 1];
 static int32_t pPos, raceStart;
 static int16_t pV, pLat, pVl, heading;
 static uint8_t pShield, pBoost, camView, finishPlace, countFrames;
@@ -65,7 +65,7 @@ static void startRace()
     rivals[i].v = 0;
     rivals[i].lat = (int16_t)lane[i] * (rw / 2) * 16;
     rivals[i].model = (podNo + 1 + i) % POD_COUNT;
-    rivals[i].vbase = 58 + i * 3 + trackNo * 2;
+    rivals[i].vbase = 92 + i * 3 + trackNo * 3;        // a bit slower than the pods at full speed
   }
   gameState = STATE_GAME_COUNT;
 }
@@ -130,7 +130,7 @@ static void updateRivals(bool racing)
       int16_t vt = r.vbase - (cv >> 2);
       int16_t d = (int16_t)((pPos - r.pos) >> 8);
       if (d > 6) vt += 6;
-      if (d < -6) vt -= 8;
+      if (d < -6) vt -= 4;
       r.v += (vt - r.v) / 8;
       r.pos += r.v;
       uint8_t h = (uint8_t)(((seg >> 4) + 1) * 37 + i * 91 + trackNo * 17);
@@ -158,10 +158,10 @@ static bool objPos(int32_t opos, int16_t lat16, int16_t hover, int16_t &X, int16
 {
   int16_t n = segOf(opos) - (int16_t)roadSeg0;
   if (n < 0 || n >= NN - 1) return FALSE;
-  uint8_t f = opos & 255;
-  int16_t cx = nCX[n] + (int16_t)(((int32_t)(nCX[n + 1] - nCX[n]) * f) >> 8);
-  int16_t cy = nCY[n] + (int16_t)(((int32_t)(nCY[n + 1] - nCY[n]) * f) >> 8);
-  int16_t cz = nCZ[n] + (int16_t)(((int32_t)(nCZ[n + 1] - nCZ[n]) * f) >> 8);
+  int16_t f = (opos & 255) >> 1;                       // 7 bit fraction: the sums stay in 16 bits
+  int16_t cx = nCX[n] + (((nCX[n + 1] - nCX[n]) * f) >> 7);
+  int16_t cy = nCY[n] + (((nCY[n + 1] - nCY[n]) * f) >> 7);
+  int16_t cz = nCZ[n] + (((nCZ[n + 1] - nCZ[n]) * f) >> 7);
   int16_t lat = lat16 >> 4;
   X = cx + ((nCs[n] * lat) >> 7);
   Z = cz - ((nSn[n] * lat) >> 7);
@@ -178,7 +178,7 @@ NOINLINE static void drawRivalAt(uint8_t n)
     int16_t X, Y, Z; uint8_t yaw;
     if (!objPos(rivals[i].pos, rivals[i].lat, 0, X, Y, Z, yaw)) continue;
     planeInv = 1;
-    drawModel(rivals[i].model, X, Y, Z, yaw, 0, 0, NEAR_Z, 0);
+    drawModel(rivals[i].model, X, Y, Z, yaw, 0, 0);
     planeInv = 0;
   }
 }
@@ -220,13 +220,19 @@ NOINLINE static void drawCockpit()
 #ifndef HUD_ON
 #define HUD_ON 0
 #endif
+static void drawTime(int16_t x, int16_t y)                       // minutes : seconds (the font has no colon: two dots)
+{
+  uint32_t s = raceFrames / FRAME_RATE;
+  drawText(num(s / 60), x, y, true);
+  fillRectB(x + 7, y + 2, 1, 1, 1); fillRectB(x + 7, y + 4, 1, 1, 1);
+  drawText(num(s % 60, 2), x + 10, y, true);
+}
 #if HUD_ON
 static void drawHud()
 {
-  uint32_t s = raceFrames / FRAME_RATE;
-  drawText(PSTR("L"), 2, 2); drawNum(lapOf(pPos) > LAPS ? LAPS : lapOf(pPos), 6, 2); drawText(PSTR("/3"), 10, 2);
-  drawNum(s / 60, 100, 2); drawChar(':', 104, 2); drawNum(s % 60, 108, 2, 1, 2);
-  drawNum(pV, 2, 58);
+  drawText(PSTR("LAP"), 2, 2); drawText(num(lapOf(pPos) > LAPS ? LAPS : lapOf(pPos)), 22, 2, true);
+  drawTime(100, 2);
+  drawText(num(pV), 2, 56, true);
 }
 #endif
 

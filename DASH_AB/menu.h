@@ -16,6 +16,11 @@
 static uint16_t menuFrame = 0;
 static int16_t spin = 0;
 
+static void arrow(int16_t x, int16_t y, bool left)                       // a little triangle, 4 x 7
+{
+  for (uint8_t c = 0; c < 4; c++) fillRectB(x + (left ? c : 3 - c), y + 3 - c, 1, 1 + 2 * c, 1);
+}
+
 static void statePrepForMainMenu()
 {
   menuSelection = MENU_PLAY;
@@ -28,13 +33,13 @@ static void stateMenuMain()
   menuFrame++;
   spin += 2;
   horizonY = 22;
-  drawModel(podNo, MPX, MPY, MPZ, (uint8_t)spin, 0, MPP, 400);          // the pod, turning in the black void
-  for (uint8_t i = 0; i < 3; i++)                                       // the placeholders: frame i * 2 is normal, i * 2 + 1 selected
-    blit(10 + i * 38, 52, sprMenu, i * 2 + (menuSelection == i ? 1 : 0), 0);
+  drawModel(podNo, MPX, MPY, MPZ, (uint8_t)spin, 0, MPP);          // the pod, turning in the black void
+  drawText(PSTR("PLAY"), 12, 52); drawText(PSTR("INFO"), 52, 52); drawText(PSTR("CONF"), 92, 52);
+  rectOutline(9 + menuSelection * 40, 49, 30, 13, 1);                  // a box round the selected word
 
   if (arduboy.justPressed(RIGHT_BUTTON) && menuSelection < MENU_CONF) menuSelection++;
   if (arduboy.justPressed(LEFT_BUTTON) && menuSelection > MENU_PLAY)  menuSelection--;
-  if (arduboy.justPressed(A_BUTTON | B_BUTTON))
+  if (arduboy.justPressed(B_BUTTON))
   {
     if (menuSelection == MENU_PLAY) { gameState = STATE_MENU_TRACK; }
     else if (menuSelection == MENU_INFO) gameState = STATE_MENU_INFO;
@@ -44,21 +49,21 @@ static void stateMenuMain()
 
 static void stateMenuInfo()
 {
-  drawTextC(PSTR("DASH 45"), 4);
-  drawText(PSTR("A: GAS     B: BRAKE"), 8, 18);
-  drawText(PSTR("UP: BOOST"), 8, 26);
-  drawText(PSTR("LEFT RIGHT: STEER"), 8, 34);
-  drawText(PSTR("A AND B TOGETHER: PAUSE"), 8, 42);
-  drawTextC(PSTR("TEAM A.R.G. 2026 JO3RI"), 56);
-  if (arduboy.justPressed(A_BUTTON | B_BUTTON)) { playBeep(800, 5); statePrepForMainMenu(); }
+  drawText(PSTR("DASH 45"), TXT_C, 2);
+  drawText(PSTR("A GAS   B BRAKE"), 8, 14);
+  drawText(PSTR("UP BOOST"), 8, 23);
+  drawText(PSTR("LEFT RIGHT STEER"), 8, 32);
+  drawText(PSTR("A AND B PAUSE"), 8, 41);
+  drawText(PSTR("TEAM ARG 2026 JO3RI"), TXT_C, 55);
+  if (arduboy.justPressed(A_BUTTON)) { playBeep(300, 5); statePrepForMainMenu(); }
 }
 
 static void stateMenuConf()                                             // placeholder: the settings come later
 {
-  drawTextC(PSTR("CONFIG"), 4);
-  drawTextC(PSTR("COMING SOON"), 28);
-  drawTextC(PSTR("B: BACK"), 56);
-  if (arduboy.justPressed(A_BUTTON | B_BUTTON)) { playBeep(800, 5); statePrepForMainMenu(); menuSelection = MENU_CONF; }
+  drawText(PSTR("CONFIG"), TXT_C, 4);
+  drawText(PSTR("COMING SOON"), TXT_C, 28);
+  drawText(PSTR("A BACK"), TXT_C, 56);
+  if (arduboy.justPressed(A_BUTTON)) { playBeep(300, 5); statePrepForMainMenu(); menuSelection = MENU_CONF; }
 }
 
 // The track select shows the whole track in an isometric view. The track is walked in steps of 4 segments (the curve gives the heading,
@@ -132,14 +137,14 @@ static void stateMenuTrack()
 {
   menuFrame++;
   isoTrack();
-  drawTextC((const char *)pgm_read_word(&trackName[trackNo]), 2);
-  drawText(PSTR("TRACK"), 31, 11); drawNum(trackNo + 1, 55, 11); drawText(PSTR("/3"), 59, 11); drawText(PSTR("LAPS 3"), 75, 11);
-  drawText(PSTR("<"), 3, 58); drawText(PSTR(">"), 122, 58);
-  drawTextC(PSTR("A: SELECT  B: BACK"), 58);
+  drawText((const char *)pgm_read_word(&trackName[trackNo]), TXT_C, 1);
+  drawText(PSTR("TRACK"), 4, 10); drawText(num(trackNo + 1), 40, 10, true); drawText(PSTR("OF 3"), 52, 10); drawText(PSTR("LAPS 3"), 88, 10);
+  arrow(3, 56, true); arrow(121, 56, false);
+  drawText(PSTR("B SELECT  A BACK"), TXT_C, 56);
   if (arduboy.justPressed(RIGHT_BUTTON) && trackNo < TRACK_COUNT - 1) { playBeep(500, 3); trackNo++; }
   if (arduboy.justPressed(LEFT_BUTTON) && trackNo > 0) { playBeep(500, 3); trackNo--; }
-  if (arduboy.justPressed(A_BUTTON)) { playBeep(800, 5); gameState = STATE_MENU_POD; spin = 0; }
-  if (arduboy.justPressed(B_BUTTON)) { playBeep(300, 5); statePrepForMainMenu(); }
+  if (arduboy.justPressed(B_BUTTON)) { playBeep(800, 5); gameState = STATE_MENU_POD; spin = 0; }
+  if (arduboy.justPressed(A_BUTTON)) { playBeep(300, 5); statePrepForMainMenu(); }
 }
 
 static const char sSPD[] PROGMEM = "SPD", sHDL[] PROGMEM = "HDL", sARM[] PROGMEM = "ARM";
@@ -147,25 +152,25 @@ static void stateMenuPod()
 {
   menuFrame++;
   spin += 2;
-  drawTextC(PSTR("SELECT POD"), 3);
+  drawText(PSTR("SELECT POD"), 3, 3);
   horizonY = 12;
-  drawModel(podNo, -22, -26, 185, (uint8_t)spin, 0, 236, 400);
+  drawModel(podNo, -22, -26, 185, (uint8_t)spin, 0, 236);
   // name and stats: three bars (speed, handling, armour)
-  drawText((const char *)pgm_read_word(&podName[podNo]), 3, 50);
+  drawText((const char *)pgm_read_word(&podName[podNo]), 3, 46);
   const PodStat *ps = &podStat[podNo];
   const uint8_t bar[3] = { (uint8_t)((pgm_read_byte(&ps->vmax) - 50) * 2 / 3), (uint8_t)(pgm_read_byte(&ps->hdl) * 2), (uint8_t)(pgm_read_byte(&ps->arm) * 5) };
   static const char * const bn[3] PROGMEM = { sSPD, sHDL, sARM };
   for (uint8_t i = 0; i < 3; i++)
   {
     uint8_t y = 4 + i * 9;
-    drawText((const char *)pgm_read_word(&bn[i]), 86, y); rectOutline(104, y, 22, 5, 1); fillRectB(106, y + 1, bar[i], 3, 1);
+    drawText((const char *)pgm_read_word(&bn[i]), 84, y); rectOutline(104, y + 1, 22, 5, 1); fillRectB(106, y + 2, bar[i], 3, 1);
   }
-  drawText(PSTR("<"), 3, 28); drawText(PSTR(">"), 122, 28);
-  drawText(PSTR("A: RACE  B: BACK"), 62, 57);
+  arrow(3, 34, true); arrow(121, 34, false);
+  drawText(PSTR("B RACE  A BACK"), TXT_C, 57);
   if (arduboy.justPressed(RIGHT_BUTTON) && podNo < POD_COUNT - 1) { playBeep(500, 3); podNo++; }
   if (arduboy.justPressed(LEFT_BUTTON) && podNo > 0) { playBeep(500, 3); podNo--; }
-  if (arduboy.justPressed(A_BUTTON)) { playBeep(800, 5); startRace(); }
-  if (arduboy.justPressed(B_BUTTON)) { playBeep(300, 5); gameState = STATE_MENU_TRACK; }
+  if (arduboy.justPressed(B_BUTTON)) { playBeep(800, 5); startRace(); }
+  if (arduboy.justPressed(A_BUTTON)) { playBeep(300, 5); gameState = STATE_MENU_TRACK; }
 }
 
 #endif

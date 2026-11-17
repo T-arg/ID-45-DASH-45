@@ -130,7 +130,7 @@
     <h2>Faces <span id="fCount" class="hint"></span></h2>
     <div class="kpbox"><table class="kp" id="faceTable"></table></div>
     <div class="row"><button id="btnFlip" title="Turn the face round (the shaded side must face outwards)">Flip face</button><button id="btnFaceDel">Delete face</button></div>
-    <p class="hint">A face has 3 or 4 corners. Its shade comes from the angle to the light. <b>2-sided</b> is for thin fins that are seen from both sides.</p>
+    <p class="hint">A face has 3 or 4 corners. In the game every face is a plain white plane with black lines (no shading). <b>2-sided</b> is for thin fins that are seen from both sides.</p>
     <h2>C export</h2>
     <div class="row">
       <button id="btnExportH">Download models.h</button>
@@ -145,10 +145,10 @@
 </div>
 <script>
 window.onerror=function(m,u,l,c){var b=document.getElementById('errbox');if(b){b.style.display='block';b.textContent+='Editor error: '+m+' (line '+l+':'+c+')\n';}};
-var DEFAULT_PROJECT={"pods":[{"name":"VIPER","stats":{"vmax":100,"acc":5,"hdl":8,"arm":3},"V":[[55,20,100],[40,18,29],[70,18,29],[55,27,73],[41,17,25],[31,17,25],[31,28,25],[34,28,53],[79,28,25],[79,17,25],[69,28,25],[76,28,53],[71,28,53],[45,27,36],[65,27,36],[41,28,25],[39,28,53],[69,17,25]],"F":[{"v":[2,0,1],"ds":0},{"v":[1,0,13],"ds":0},{"v":[14,0,2],"ds":0},{"v":[13,0,3],"ds":0},{"v":[3,0,14],"ds":0},{"v":[2,1,13,14],"ds":0},{"v":[14,13,3],"ds":0},{"v":[15,4,5,6],"ds":0},{"v":[5,4,16,7],"ds":0},{"v":[16,4,15],"ds":0},{"v":[6,5,7],"ds":0},{"v":[15,6,7,16],"ds":0},{"v":[8,9,17,10],"ds":0},{"v":[11,12,17,9],"ds":0},{"v":[10,17,12],"ds":0},{"v":[11,9,8],"ds":0},{"v":[12,11,8,10],"ds":0}]},{"name":"MANTA","stats":{"vmax":92,"acc":6,"hdl":10,"arm":4},"V":[[55,20,93],[35,18,29],[75,18,29],[23,27,27],[35,17,27],[23,17,27],[25,27,56],[87,17,27],[87,27,27],[85,27,56],[78,27,56],[41,25,36],[69,25,36],[55,25,66],[35,27,27],[32,27,56],[75,17,27],[75,27,27]],"F":[{"v":[2,0,1],"ds":0},{"v":[1,0,11],"ds":0},{"v":[12,0,2],"ds":0},{"v":[11,0,13],"ds":0},{"v":[13,0,12],"ds":0},{"v":[2,1,11,12],"ds":0},{"v":[12,11,13],"ds":0},{"v":[3,14,4,5],"ds":0},{"v":[5,4,15,6],"ds":0},{"v":[15,4,14],"ds":0},{"v":[3,5,6],"ds":0},{"v":[14,3,6,15],"ds":0},{"v":[7,16,17,8],"ds":0},{"v":[9,10,16,7],"ds":0},{"v":[17,16,10],"ds":0},{"v":[9,7,8],"ds":0},{"v":[10,9,8,17],"ds":0}]},{"name":"HORNET","stats":{"vmax":108,"acc":4,"hdl":6,"arm":2},"V":[[55,22,107],[45,18,25],[65,18,25],[47,15,22],[40,15,22],[40,32,22],[41,32,56],[70,32,22],[70,15,22],[63,32,22],[69,32,56],[65,32,56],[49,28,32],[61,28,32],[55,28,76],[47,32,22],[45,32,56],[63,15,22]],"F":[{"v":[2,0,1],"ds":0},{"v":[1,0,12],"ds":0},{"v":[13,0,2],"ds":0},{"v":[12,0,14],"ds":0},{"v":[14,0,13],"ds":0},{"v":[2,1,12,13],"ds":0},{"v":[13,12,14],"ds":0},{"v":[15,3,4,5],"ds":0},{"v":[4,3,16,6],"ds":0},{"v":[16,3,15],"ds":0},{"v":[5,4,6],"ds":0},{"v":[15,5,6,16],"ds":0},{"v":[7,8,17,9],"ds":0},{"v":[10,11,17,8],"ds":0},{"v":[9,17,11],"ds":0},{"v":[10,8,7],"ds":0},{"v":[11,10,7,9],"ds":0}]}],"cur":0};
+var DEFAULT_PROJECT={"pods":[{"name":"TETRA","stats":{"vmax":100,"acc":5,"hdl":8,"arm":3},"V":[[55,22,100],[33,18,26],[77,18,26],[55,38,14],[55,24,32]],"F":[{"v":[0,1,4],"ds":0},{"v":[0,3,1],"ds":0},{"v":[0,2,3],"ds":0},{"v":[1,3,2,4],"ds":0},{"v":[4,2,0],"ds":0}]},{"name":"DIAMOND","stats":{"vmax":92,"acc":6,"hdl":10,"arm":4},"V":[[68,20,92],[36,20,26],[74,20,26],[55,30,38],[55,10,24],[55,20,6],[55,20,58],[42,20,92]],"F":[{"v":[3,1,7],"ds":0},{"v":[3,6,0],"ds":0},{"v":[4,2,0],"ds":0},{"v":[4,6,7],"ds":0},{"v":[1,3,5],"ds":0},{"v":[3,2,5],"ds":0},{"v":[2,4,5],"ds":0},{"v":[4,1,5],"ds":0},{"v":[7,1,4],"ds":0},{"v":[0,6,4],"ds":0},{"v":[7,6,3],"ds":0},{"v":[0,2,3],"ds":0}]},{"name":"BOX","stats":{"vmax":108,"acc":4,"hdl":6,"arm":2},"V":[[55,18,110],[42,24,16],[68,24,16],[64,34,34],[44,22,56],[28,14,44],[82,14,44],[66,22,56],[46,34,34]],"F":[{"v":[3,2,1,8],"ds":0},{"v":[0,4,5],"ds":0},{"v":[0,7,3],"ds":0},{"v":[6,5,1,2],"ds":0},{"v":[7,6,2,3],"ds":0},{"v":[5,4,8,1],"ds":0},{"v":[0,5,6],"ds":0},{"v":[0,3,8],"ds":0},{"v":[8,4,0],"ds":0},{"v":[6,7,0],"ds":0}]}],"cur":0};
 (function(){
 "use strict";
-var MAXV=18,MAXF=17,MAXC=4,MAXB=255,RANGE=78,OX=55,OY=20,OZ=56,LIM=110,NB=127;
+var MAXV=12,MAXF=14,MAXC=4,MAXB=255,RANGE=78,OX=55,OY=20,OZ=56,LIM=110;
 var $=function(i){return document.getElementById(i);};
 var NL="\n";
 var project=null,undoStack=[],selV=[],selE=null,selF=-1,drag=null,pan=null;
@@ -338,8 +338,8 @@ function drawView(n){
     var f=p.F[o.i],nr=faceN(p,f),face=dot(nr,B.t),back=face<0&&!f.ds;
     fe[o.i]=back;
     cx.beginPath();f.v.forEach(function(k,q){if(!q)cx.moveTo(P[k][0],P[k][1]);else cx.lineTo(P[k][0],P[k][1]);});cx.closePath();
-    if(back){cx.fillStyle="rgba(74,59,58,.05)";cx.fill();}
-    else{var s=shadeOf(B,face<0?[-nr[0],-nr[1],-nr[2]]:nr);cx.fillStyle=mix("#6b5f5e","#fefefd",clamp((s+.25)/1.15,0,1));cx.fill();}
+    if(back){cx.fillStyle="rgba(74,59,58,.07)";cx.fill();}
+    else{cx.fillStyle="#fff";cx.fill();}
     if(o.i===selF){cx.fillStyle="rgba(224,138,30,.45)";cx.fill();cx.strokeStyle=KP;cx.lineWidth=2;cx.stroke();}
   });
   // lines
@@ -431,7 +431,7 @@ function listPods(){
 }
 function checks(p){
   var w=[],bytes=0,maxc=0,big=0,low=0;
-  p.F.forEach(function(f){bytes+=f.v.length+4;maxc=Math.max(maxc,f.v.length);});
+  p.F.forEach(function(f){bytes+=f.v.length+1;maxc=Math.max(maxc,f.v.length);});
   p.V.forEach(function(v){big=Math.max(big,v[0],v[1],v[2]);low=Math.min(low,v[0],v[1],v[2]);});
   if(p.V.length>MAXV)w.push("Too many points: the game has room for "+MAXV+" (MAX_V).");
   if(p.F.length>MAXF)w.push("Too many faces: the game has room for "+MAXF+" (MAX_F).");
@@ -439,6 +439,7 @@ function checks(p){
   if(bytes>MAXB)w.push("The face list is "+bytes+" bytes: it must stay below 256.");
   if(low<0||big>LIM)w.push("A point lies outside 0..110 (imported from a bigger pod?). Move it inside the box.");
   if(p.V.length<4)w.push("A pod needs at least 4 points.");
+  if(p.V.length>=3){var a0=p.V[0],a1=p.V[1],a2=p.V[2];if(a0[2]<=Math.max(a1[2],a2[2])||a1[0]>=a2[0])w.push("Points 0, 1, 2 are the far-away triangle: 0 must be the nose (furthest forward), 1 rear left, 2 rear right.");}
   p.F.forEach(function(f,i){var n=faceN(p,f);if(dot(n,n)<1)w.push("Face "+i+" has no area.");});
   return {w:w,bytes:bytes,big:big};
 }
@@ -498,11 +499,11 @@ function ident(n){return "s"+n.replace(/[^A-Za-z0-9]/g,"").toUpperCase();}
 function pad(s,n){while(s.length<n)s+=" ";return s;}
 function exportText(){
   var s="// generated by the DASH 45 pod editor - do not edit"+NL+"#ifndef MODELS_H"+NL+"#define MODELS_H"+NL+NL;
-  s+="// vertices: x,y,z uint8 0..100, never negative. The game subtracts the model origin below. x right, y up, z forward."+NL+"// verts 0,1,2 = nose, rear-left, rear-right (far LOD triangle)"+NL+"#define MDL_OX "+OX+NL+"#define MDL_OY "+OY+NL+"#define MDL_OZ "+OZ+NL+"#define MDL_NBIAS "+NB+NL;
-  s+="// faces: header byte (flags<<4 | vertex count), then the indices, then the normal (3 bytes, each = component*127 + MDL_NBIAS). flags bit0 = double sided"+NL+NL;
+  s+="// vertices: x,y,z uint8 0..100, never negative. The game subtracts the model origin below. x right, y up, z forward."+NL+"// verts 0,1,2 = nose, rear-left, rear-right (far LOD triangle)"+NL+"#define MDL_OX "+OX+NL+"#define MDL_OY "+OY+NL+"#define MDL_OZ "+OZ+NL;
+  s+="// faces: header byte (flags<<4 | vertex count), then the indices. flags bit0 = double sided. Every face is a white plane with black lines"+NL+NL;
   project.pods.forEach(function(p,i){
     var vs=[],fs=[];p.V.forEach(function(v){vs.push(v[0],v[1],v[2]);});
-    p.F.forEach(function(f){fs.push((f.ds?16:0)|f.v.length);f.v.forEach(function(k){fs.push(k);});var n=norm(faceN(p,f));n.forEach(function(c){fs.push(Math.round(c*127)+NB);});});
+    p.F.forEach(function(f){fs.push((f.ds?16:0)|f.v.length);f.v.forEach(function(k){fs.push(k);});});
     s+="// "+p.name+": "+p.V.length+" verts, "+p.F.length+" faces"+NL;
     s+="#define MDL"+i+"_NV "+p.V.length+NL+"#define MDL"+i+"_NF "+p.F.length+NL;
     s+="const uint8_t PROGMEM mdl"+i+"_v[] = {"+vs.join(",")+"};"+NL;
@@ -531,7 +532,7 @@ function importText(txt){
     var V=[],a=vs[id];for(var i=0;i+2<a.length;i+=3)V.push(uns?[a[i],a[i+1],a[i+2]]:[a[i]+OX,a[i+1]+OY,a[i+2]+OZ]);
     var f=fs[id]||[],F=[];
     function walk(extra){var out=[],i=0;while(i<f.length){var n=f[i]&15,ds=(f[i]>>4)&1;if(n<3)return null;var L=f.slice(i+1,i+1+n);if(L.length<n||L.some(function(x){return x>=V.length;}))return null;out.push({v:L,ds:ds});i+=n+1+extra;}return i===f.length?out:null;}
-    F=walk(3)||walk(0)||[];
+    F=(/MDL_OX/.test(txt)&&!/MDL_NBIAS/.test(txt))?(walk(0)||[]):(walk(3)||walk(0)||[]);
     pods.push({name:(names[k]||("POD "+(k+1))).toUpperCase().slice(0,12),stats:{vmax:100,acc:5,hdl:8,arm:3},V:V,F:F});
   });
   if(!pods.length){say("No models found in that text (looking for mdl0_v[] and mdl0_f[]).",true);return;}

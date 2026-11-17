@@ -41,7 +41,7 @@ static int16_t  nCX[NF], nCY[NF], nCZ[NF];
 static int8_t   nSn[NF], nCs[NF];
 static uint8_t  nRo[NF];            // corkscrew roll of the node (256 = a full turn)
 static int8_t   nTl[NF];            // bank of the node
-static uint8_t  nTh[NF];            // heading of the node as an 8 bit angle
+static uint8_t  nTh[NN];            // heading of the node as an 8 bit angle (only the drawn nodes: rival pods stand on them)
 // screen points across the road: 4 per node up to CLOSE_N, only the two borders (0 and 3) beyond it: packed in one array each
 #define NSN (4 * (CLOSE_N + 1) + 2 * (NN - CLOSE_N - 1))
 static int16_t  nSXa[NSN], nSYa[NSN];
@@ -196,9 +196,10 @@ static void buildRoad(int32_t cpos, int16_t camLat, int16_t camH)
       cy += (((int16_t)ckR * (127 - cr)) >> 7) - ckDY;
       ncx += ((c * dxo) >> 7) - ckDX; ncz -= (s * dxo) >> 7;
     }
-    nCX[i] = ncx; nCY[i] = cy; nCZ[i] = ncz; nSn[i] = s; nCs[i] = c; nTh[i] = a; nTl[i] = tilt;
+    nCX[i] = ncx; nCY[i] = cy; nCZ[i] = ncz; nSn[i] = s; nCs[i] = c; nTl[i] = tilt;
     if (i < NN)
     {
+    nTh[i] = a;
     uint16_t inv0 = invZ(ncz);                                          // one perspective factor per node: the points across the road share its depth
     for (uint8_t j = 0; j < 4; j += (i <= CLOSE_N ? 1 : 3))              // the far road is only drawn with its two borders
     {

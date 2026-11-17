@@ -46,7 +46,6 @@ void setup()
   arduboy.boot();
   arduboy.audio.on();
   arduboy.setFrameRate(FRAME_RATE);
-  gb = arduboy.getBuffer();
   statePrepForMainMenu();
 #ifdef PROFILE
 #ifdef DRVTRK

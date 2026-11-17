@@ -46,7 +46,7 @@ extern volatile uint8_t dbgPh;
 #define TRUE                         1
 
 #define LAPS                         3
-#define NUM_RIVALS                   0      // rivals are switched off for now (set to 3 to bring them back)
+#define NUM_RIVALS                   3      // rival pods (0 switches them off)
 #define POD_COUNT                    3
 
 // globals ///////////////////////////////////////////////////////////////////

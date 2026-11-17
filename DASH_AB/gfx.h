@@ -7,11 +7,12 @@
 
 #include "globals.h"
 #include "sprites.h"
+#include "fatfont.h"
 
 #define SCR_W 128
 #define SCR_H 64
 
-static uint8_t *gb;                 // the frame buffer, set once in setup()
+#define gb (arduboy.getBuffer())      // the frame buffer (a constant address: no pointer variable that the stack could ever overwrite)
 static int8_t cTop[SCR_W];          // polygon fill: first and last row of every column
 static int8_t cBot[SCR_W];
 
@@ -257,10 +258,10 @@ static void rectOutline(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c)
 }
 
 // a polygon with a black outline on white planes
-static uint8_t planeInv = 0;     // 1 = black planes with white edges (the rival pods)
+static uint8_t planeInv = 0;     // 1 = a rival pod: black planes with white edges
 static void planeFill(const int16_t *xs, const int16_t *ys, uint8_t n, uint8_t sh = 4)
 {
-  if (planeInv) sh >>= 1;                                   // the rivals are darker
+  if (planeInv) sh = 0;                                     // the rivals are black planes with white edges
   polyFill(xs, ys, n, sh);
   for (uint8_t i = 0; i < n; i++)
   {
@@ -269,16 +270,6 @@ static void planeFill(const int16_t *xs, const int16_t *ys, uint8_t n, uint8_t s
   }
 }
 
-
-// text and numbers are sprites (sprites.h): small 3x5 letters and digits, big 12x20 digits, the menu words ///////////
-// col 1 = white letters, col 0 = black letters (on a white plane)
-static uint8_t glyphIndex(char c)
-{
-  if (c >= '0' && c <= '9') return c - '0' + 1;
-  if (c >= 'A' && c <= 'Z') return c - 'A' + 11;
-  for (uint8_t i = 0; i < 7; i++) if (pgm_read_byte(&SPR_SPECIAL[i]) == c) return 37 + i;
-  return 0;
-}
 
 // A sprite is: width, height, then the frames; every frame is width columns of 8 pixel pages (Arduboy format).
 // mode 0 = overwrite (white and black), 1 = white where the sprite is set, 2 = black where it is set.
@@ -309,56 +300,53 @@ NOINLINE static void blit(int16_t x, int16_t y, const uint8_t *bm, uint8_t frame
   }
 }
 
-static void drawChar(char c, int16_t x, int16_t y, uint8_t col = 1)
+// Text: ONE function, drawText. The font is fatfont.h (6x7, space, 0-9, A-Z: other characters are blank). White letters with a black edge.
+// s in flash (PSTR("...")), or in RAM when ram is true (numbers: drawText(num(v), x, y, true)). x = TXT_C centres the line.
+#define TXT_C (-32767 - 1)
+static char numBuf[6];
+static const char *num(int32_t v, uint8_t minDigits = 1)         // a number as text: 0 to 65535, at least minDigits digits
 {
-  blit(x, y, sprFont, glyphIndex(c), col ? 1 : 2);
-}
-
-static int16_t textW(const char *s)                      // s in flash
-{
-  int16_t n = 0;
-  while (pgm_read_byte(s++)) n++;
-  return n * 4 - 1;
-}
-
-static void drawText(const char *s, int16_t x, int16_t y, uint8_t col = 1)   // s in flash: PSTR("...")
-{
-  for (;;)
-  {
-    char c = pgm_read_byte(s++);
-    if (!c) break;
-    drawChar(c, x, y, col);
-    x += 4;
-  }
-}
-
-static void drawTextC(const char *s, int16_t y, uint8_t col = 1)           // centred
-{
-  drawText(s, (SCR_W - textW(s)) / 2, y, col);
-}
-
-static int16_t drawNum(int32_t v, int16_t x, int16_t y, uint8_t col = 1, uint8_t minDigits = 1)
-{
-  char t[11];
-  uint8_t n = 0;
   if (v < 0) v = 0;
   if (v > 65535) v = 65535;
   uint16_t u = (uint16_t)v;
-  do { t[n++] = '0' + (u % 10); u /= 10; } while (u || n < minDigits);
-  int16_t w = n * 4 - 1;
-  while (n) { drawChar(t[--n], x, y, col); x += 4; }
-  return w;
+  char *p = numBuf + 5;
+  *p = 0;
+  uint8_t n = 0;
+  do { *--p = '0' + (u % 10); u /= 10; n++; } while (u || n < minDigits);
+  return p;
 }
 
-// big digits (frames 0-9, 10 = G, 11 = O)
-static void drawBig(uint8_t frame, int16_t x, int16_t y, uint8_t col = 1)   // frame 0-9 = digits, 10 = G, 11 = O: the small font drawn 4 times as big
+NOINLINE static void drawText(const char *s, int16_t x, int16_t y, bool ram = false)
 {
-  uint8_t gi = frame < 10 ? frame + 1 : (frame == 10 ? 17 : 25);
-  const uint8_t *d = sprFont + 2 + gi * 3;
-  for (uint8_t i = 0; i < 3; i++)
+  if (x == TXT_C)
   {
-    uint8_t bits = pgm_read_byte(d + i);
-    for (uint8_t j = 0; j < 5; j++) if (bits & (1 << j)) fillRectB(x + i * 4, y + j * 4, 4, 4, col);
+    uint8_t n = 0;
+    while (ram ? s[n] : pgm_read_byte(s + n)) n++;
+    x = (SCR_W - n * 6) / 2;
+  }
+  int16_t pg = y >> 3;
+  uint8_t sh = y & 7;
+  for (;;)
+  {
+    char c = ram ? *s : (char)pgm_read_byte(s);
+    s++;
+    if (!c) break;
+    uint8_t gi = (c >= '0' && c <= '9') ? c - 47 : ((c >= 'A' && c <= 'Z') ? c - 54 : 0);
+    const uint8_t *d = fatFont + gi * 12;
+    for (uint8_t i = 0; i < 6; i++, d += 2)
+    {
+      int16_t sx = x + i;
+      if (sx < 0 || sx > 127) continue;
+      uint16_t im = (uint16_t)pgm_read_byte(d) << sh, mm = (uint16_t)pgm_read_byte(d + 1) << sh;
+      for (uint8_t k = 0; k < 2; k++, im >>= 8, mm >>= 8)
+      {
+        int16_t p = pg + k;
+        if (p < 0 || p > 7) continue;
+        uint8_t *q = gb + p * SCR_W + sx;
+        *q = (*q & ~(uint8_t)mm) | (uint8_t)im;
+      }
+    }
+    x += 6;
   }
 }
 
