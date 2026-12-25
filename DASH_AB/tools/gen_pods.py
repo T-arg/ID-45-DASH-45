@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+# gen_pods.py models.h > podmesh.h
+# Bakes the pod editor's models into what the game draws with no 3D maths at run time:
+#  * every vertex is 3 signed bytes (x, y, z) already scaled for the road's screen vectors:
+#      screen point = pod place + x*right>>7 + y*up>>5 + z*forward>>5
+#    where right = road half width on screen, up = rail height on screen, forward = one node on screen
+#  * a pod: 1 byte (points << 4 | faces), the points (3 bytes each), the faces (2 bytes for a triangle, 3 for a quad):
+#      byte 0: bit 7 = seen from the front when its screen area is positive, bit 6 = quad, bit 5 = both sides (a fin),
+#              low nibble = first point
+#      byte 1: second point << 4 | third point;  byte 2 (quads only): fourth point << 4
+#  * faces are sorted far to near once, for a camera behind and above the pod (the chase view), so the game neither
+#    sorts nor tests facing: it just draws them in this order, white fill and black edge.
+import re, sys, math
+src = open(sys.argv[1]).read()
+def num(n): return int(re.search(r'#define %s (\d+)' % n, src).group(1))
+OX, OZ = num('MDL_OX'), num('MDL_OZ')
+RW, RAIL, DS = 461.0, 70.0, 256.0          # road half width, rail height, node spacing (game units, Q7)
+import os
+SCALE = float(os.environ.get('POD_SCALE', '0.78'))                               # pods at 78% of the first size (DASH16: the pod's own road vectors; it looks the same as 60% did in DASH13-15)
+WX, WY, WZ = SCALE * 1928 / 256.0, SCALE * 1928 / 256.0, SCALE * 1800 / 256.0   # Q7 game units per editor unit (shorter than the mockup: the nose stays near the road)
+ZSHIFT = 84                                # the pod sits a bit forward of its place
+PITCH = math.radians(30)                    # the chase camera looks down about this much
+out, offs, blob = [], [], []
+mi = 0
+while re.search(r'mdl%d_v\[\]' % mi, src):
+    v = [int(t) for t in re.search(r'mdl%d_v\[\] = \{([^}]*)\}' % mi, src).group(1).split(',')]
+    f = [int(t) for t in re.search(r'mdl%d_f\[\] = \{([^}]*)\}' % mi, src).group(1).split(',')]
+    V = [v[i:i + 3] for i in range(0, len(v), 3)]
+    low = min(p[1] for p in V)
+    P, D = [], []
+    for ex, ey, ez in V:
+        X, Y, Z = (ex - OX) * WX, (ey - low) * WY, (ez - OZ) * WZ + ZSHIFT
+        P.append((round(X * 128 / RW), round(Y * 32 / RAIL), round(Z * 32 / DS)))
+        D.append(Z * math.cos(PITCH) - Y * math.sin(PITCH))        # depth along the view
+    faces, o = [], 0
+    cen = [sum((c[k]) for c in W) / len(W) for k in range(3)] if False else None
+    W = [((ex - OX) * WX, (ey - low) * WY, (ez - OZ) * WZ) for ex, ey, ez in V]
+    # outward = away from the middle of the part a face belongs to (faces that share points form a part), so a pod
+    # made of separate parts (TWIN's two hulls) gets its inner faces right too
+    par = list(range(len(W)))
+    def root(i):
+        while par[i] != i: i = par[i]
+        return i
+    o2 = 0
+    while o2 < len(f):
+        n2 = f[o2] & 15; ids = f[o2 + 1:o2 + 1 + n2]
+        for i in ids[1:]: par[root(i)] = root(ids[0])
+        o2 += n2 + 1
+    def partCen(i):
+        m = [j for j in range(len(W)) if root(j) == root(i)]
+        return [sum(W[j][k] for j in m) / len(m) for k in range(3)]
+    view = (0.0, -math.sin(PITCH), math.cos(PITCH))                  # from the camera to the pod
+    def scr(c): return (c[0], -(c[1] * math.cos(PITCH) + c[2] * math.sin(PITCH)))   # the nominal screen (y down)
+    while o < len(f):
+        n = f[o] & 15
+        idx = f[o + 1:o + 1 + n]
+        a, b, c = (W[i] for i in idx[:3])
+        u = [b[k] - a[k] for k in range(3)]; w = [c[k] - a[k] for k in range(3)]
+        nrm = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]]
+        cen = partCen(idx[0])
+        fc = [sum(W[i][k] for i in idx) / n - cen[k] for k in range(3)]
+        if sum(nrm[k] * fc[k] for k in range(3)) < 0: nrm = [-t for t in nrm]       # point outward
+        front = sum(nrm[k] * view[k] for k in range(3)) < 0                       # faces the camera in the nominal view
+        sa, sb, sc = scr(a), scr(b), scr(c)
+        area = (sb[0]-sa[0]) * (sc[1]-sa[1]) - (sb[1]-sa[1]) * (sc[0]-sa[0])
+        pos = (area > 0) == front                                                 # the sign of the area when it faces the camera
+        faces.append((sum(D[i] for i in idx) / n, idx, pos, f[o] >> 4 & 1))
+        o += n + 1
+    faces.sort(key=lambda t: -t[0])                                 # far first
+    for p in P: assert all(-127 <= c <= 127 for c in p), p
+    assert len(P) <= 12 and len(faces) <= 15
+    b = [len(P) << 4 | len(faces)] + [c & 255 for p in P for c in p]
+    for _, idx, pos, both in faces:
+        assert len(idx) in (3, 4) and max(idx) < 16
+        b += [(128 if pos else 0) | (64 if len(idx) == 4 else 0) | (32 if both else 0) | idx[0], idx[1] << 4 | idx[2]] + ([idx[3] << 4] if len(idx) == 4 else [])
+    offs.append(len(blob)); blob += b
+    mi += 1
+print('// generated by tools/gen_pods.py from models.h - do not edit')
+print('#define POD_COUNT %d' % mi)
+print('const uint8_t PROGMEM podMesh[%d] = {%s};' % (len(blob), ','.join(map(str, blob))))
+assert len(blob) < 256
+print('const uint8_t PROGMEM podOff[%d] = {%s};' % (mi, ','.join(map(str, offs))))

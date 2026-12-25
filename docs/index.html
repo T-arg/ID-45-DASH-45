@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DASH 45 — TEAM a.r.g.</title>
+  <meta name="description" content="DASH 45 (ID-45) is a futuristic 3D pod racer for Arduboy by TEAM a.r.g. Eight tracks, five pods and a campaign. Play it in the browser, read the manual and download the .hex.">
+  <link rel="icon" href="https://t-arg.github.io/images/TEAMarg.gif">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #fefefd;
+      color: #5d4c4b;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #fefefd;
+      border-bottom: 3px solid #5d4c4b;
+      padding: 20px;
+      box-shadow: 0 2px 4px rgba(93, 76, 75, 0.15);
+    }
+
+    .header-container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .logo {
+      width: 121px;
+      height: 46px;
+    }
+
+    .logo img {
+      width: 121px;
+      height: 46px;
+      display: block;
+    }
+
+    main {
+      flex: 1;
+      max-width: 1200px;
+      width: 100%;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+
+    .content-section {
+      background: #fefefd;
+      border: 2px solid #5d4c4b;
+      border-radius: 8px;
+      padding: 40px;
+      box-shadow: 0 4px 8px rgba(93, 76, 75, 0.15);
+    }
+
+    h1 {
+      color: #5d4c4b;
+      font-size: 32px;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .game-id {
+      color: #5d4c4b;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      margin-bottom: 20px;
+    }
+
+    .game-banner {
+      width: 100%;
+      max-width: 700px;
+      margin: 0 auto 32px;
+      border: 2px solid #5d4c4b;
+      border-radius: 5px;
+      overflow: hidden;
+      background: #5d4c4b;
+    }
+
+    .game-banner img {
+      width: 100%;
+      height: auto;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    h2 {
+      color: #5d4c4b;
+      font-size: 22px;
+      margin-top: 36px;
+      margin-bottom: 14px;
+    }
+
+    h2:first-of-type { margin-top: 8px; }
+
+    p, li {
+      line-height: 1.8;
+      color: #5d4c4b;
+    }
+
+    p { margin-bottom: 14px; }
+
+    a {
+      color: #5d4c4b;
+      font-weight: 600;
+    }
+
+    a:hover { color: #5d4c4b; opacity: 0.75; }
+
+    .play-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 8px 0 8px;
+    }
+
+    /* Arduboy community / Ardens player chrome */
+    .pabeholder {
+      background: #fefefd;
+      padding: 10px 20px 8px 20px;
+      display: block;
+      width: 560px;
+      max-width: 100%;
+      margin: 8px auto 16px;
+      border-radius: 20px;
+      border: 2px solid #5d4c4b;
+      box-shadow:
+        inset 0 -1px 10px rgba(93, 76, 75, 0.18),
+        0 1px 0 #5d4c4b,
+        0 6px 1px rgba(93, 76, 75, 0.12),
+        0 10px 16px rgba(93, 76, 75, 0.2);
+    }
+
+    .play-gate { position: relative; }
+    .play-overlay {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      background: #5d4c4b; color: #fefefd; border: 0; cursor: pointer;
+      font-family: inherit; font-size: 28px; letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .play-overlay:hover, .play-overlay:focus-visible { background: #7a6563; }
+
+    .pabe {
+      display: block;
+      width: 512px;
+      height: 256px;
+      max-width: 100%;
+      margin: 10px auto 5px;
+      border: 4px solid #5d4c4b;
+      border-radius: 3px;
+      box-shadow: 3px 3px 6px rgba(93, 76, 75, 0.35);
+      background: #5d4c4b;
+    }
+
+    .hexlinkholder {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 28px;
+      margin-left: 3px;
+      gap: 8px;
+    }
+
+    .hexlink,
+    .fullscreenlink {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      flex: 0 0 auto;
+      color: #5d4c4b;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 18px;
+    }
+
+    .hexlink svg,
+    .fullscreenlink svg {
+      display: block;
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .ardutitle {
+      color: #5d4c4b;
+      font-size: .8706em;
+      line-height: 24px;
+      font-weight: bold;
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+    }
+
+    .smallbuttons {
+      width: 18px;
+      height: 18px;
+      margin-top: 3px;
+      display: block;
+    }
+
+    .bmc-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 12px 0;
+    }
+
+    .kbd-hint {
+      font-size: 13px;
+      color: #5d4c4b;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .kbd-hint kbd {
+      display: inline-block;
+      background: #fefefd;
+      border: 1px solid #5d4c4b;
+      border-bottom-width: 2px;
+      border-radius: 3px;
+      padding: 0 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      color: #5d4c4b;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 10px 18px;
+      margin: 16px 0 8px;
+    }
+
+    .controls dt {
+      font-weight: 700;
+      color: #5d4c4b;
+    }
+
+    .controls dd { color: #5d4c4b; }
+
+    .sprite-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .sprite-card {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      background: #fefefd;
+      border: 2px solid #5d4c4b;
+      border-radius: 5px;
+      padding: 12px 14px;
+    }
+
+    .sprite-thumb {
+      flex: 0 0 88px;
+      width: 88px;
+      height: 88px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        linear-gradient(45deg, rgba(93, 76, 75, 0.12) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(93, 76, 75, 0.12) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(93, 76, 75, 0.12) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(93, 76, 75, 0.12) 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+      background-color: #fefefd;
+      border: 1px solid #5d4c4b;
+      border-radius: 3px;
+    }
+
+    .sprite-thumb img {
+      max-width: 80px;
+      max-height: 80px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* mid-tone backdrop so both the white fill and the dark outline of the sprites show */
+    .sprite-thumb { background: #a89a98; }
+
+    .sprite-card h3 {
+      color: #5d4c4b;
+      font-size: 16px;
+      margin-bottom: 4px;
+    }
+
+    .sprite-card p {
+      font-size: 14px;
+      line-height: 1.45;
+      margin: 0;
+      color: #5d4c4b;
+    }
+
+    .links-row {
+      margin-top: 28px;
+      font-size: 14px;
+    }
+
+    footer {
+      background: #fefefd;
+      border-top: 3px solid #5d4c4b;
+      padding: 30px 20px;
+      text-align: center;
+      margin-top: auto;
+    }
+
+    .social-links {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin: 15px 0;
+    }
+
+    .social-links a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      background: #fefefd;
+      border: 2px solid #5d4c4b;
+      border-radius: 50%;
+      color: #5d4c4b;
+      text-decoration: none;
+      font-weight: bold;
+      font-size: 18px;
+      transition: all 0.3s ease;
+    }
+
+    .social-links a:hover {
+      background: #5d4c4b;
+      color: #fefefd;
+      transform: translateY(-3px);
+    }
+
+    footer p {
+      color: #5d4c4b;
+      font-size: 14px;
+      margin-top: 15px;
+    }
+
+    @media (max-width: 640px) {
+      .content-section { padding: 22px 16px; }
+      h1 { font-size: 24px; }
+      .pabeholder { width: 100%; padding: 8px 10px; }
+      .pabe { width: 100%; height: auto; aspect-ratio: 2 / 1; }
+      .controls { grid-template-columns: 1fr; gap: 4px; }
+      .controls dt { margin-top: 8px; }
+    }
+  
+    /* PayPal donate button */
+    .bmc-wrap{flex-wrap:wrap;gap:10px}
+    .pp-btn{min-width:200px;height:auto;min-height:48px;align-self:stretch;box-sizing:border-box;margin:0;padding:0 20px;border-radius:12px;background:#5d4c4b;color:#fefefd!important;font-family:"Cookie",cursive;font-size:24px;line-height:1;text-decoration:none!important;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+    .pp-btn .pp-ico{width:22px;height:22px;fill:#fefefd;flex:none}
+    .pp-btn span{margin-left:8px;white-space:nowrap}
+    
+
+    .game-banner img { image-rendering: auto; }   /* a drawing, not pixel art: scale it smoothly */
+
+    /* manual pictures */
+    .shot { margin: 16px 0 20px; }
+    .shot img { display: block; width: 100%; height: auto; border: 2px solid #5d4c4b; border-radius: 5px; background: #5d4c4b; }
+    .shot.pixel img, .pixel img { image-rendering: pixelated; }
+    .shot figcaption { font-size: 14px; line-height: 1.5; margin-top: 8px; color: #5d4c4b; }
+    .shot.hud { max-width: 720px; margin-left: auto; margin-right: auto; }
+    .shot.hud img { border: 0; background: none; }
+    .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 16px 0 20px; }
+    .shots.three { grid-template-columns: 1fr 1fr 1fr; }
+    .shots .shot { margin: 0; }
+    .big-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 18px; margin-top: 14px; }
+    .big-card { border: 2px solid #5d4c4b; border-radius: 5px; overflow: hidden; background: #fefefd; }
+    .big-card img { display: block; width: 100%; height: auto; border-bottom: 2px solid #5d4c4b; }
+    .big-card > div { padding: 12px 16px 14px; }
+    .big-card h3 { color: #5d4c4b; font-size: 17px; margin-bottom: 4px; }
+    .big-card p { font-size: 14px; line-height: 1.5; margin: 0; }
+    .big-grid.pods { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+    .big-grid.pods .big-card > div { padding: 12px 12px 14px; }
+    .big-card .opens { font-weight: 700; margin-top: 6px; }
+    .stats { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; align-items: center; margin-top: 10px; font-size: 13px; }
+    .stats i { display: block; height: 8px; border: 1px solid #5d4c4b; background: linear-gradient(#5d4c4b, #5d4c4b) no-repeat 0 0 / var(--v) 100%; }
+    .stats b { text-align: right; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 6px; font-size: 14px; list-style: none; }
+    .legend li { display: flex; align-items: center; gap: 8px; line-height: 1.5; }
+    .legend svg { width: 24px; height: 24px; flex: none; }
+    .tips { margin: 0 0 14px 22px; }
+    @media (max-width: 640px) { .shots, .shots.three, .big-grid, .big-grid.pods { grid-template-columns: 1fr; } }
+</style>
+<script data-goatcounter="https://teamarg.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+  <header>
+    <div class="header-container">
+      <a class="logo" href="https://t-arg.github.io/" title="TEAM a.r.g.">
+        <img src="https://t-arg.github.io/images/TEAMarg.gif" alt="TEAM a.r.g." width="121" height="46">
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="content-section">
+      <h1>DASH 45</h1>
+      <p class="game-id">ID-45 · Arduboy · TEAM a.r.g.</p>
+
+      <div class="game-banner">
+        <img
+          src="images/banner-ID-45.png"
+          alt="DASH 45 banner">
+      </div>
+
+      <div class="play-wrap">
+        <div class="bmc-wrap">
+          <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="TEAMarg" data-color="#5d4c4b" data-emoji="☕" data-font="Cookie" data-text="Cool game? Buy us a coffee" data-outline-color="#fefefd" data-font-color="#fefefd" data-coffee-color="#FFDD00"></script>
+          <a class="pp-btn" target="_blank" rel="noopener noreferrer" href="https://paypal.me/TEAMargJO3RI" title="Donate with PayPal"><svg class="pp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106zm14.146-14.42a3.35 3.35 0 0 0-.607-.541c-.013.076-.026.175-.041.254-.93 4.778-4.005 7.201-9.138 7.201h-2.19a.563.563 0 0 0-.556.479l-1.187 7.527h-.506l-.24 1.516a.56.56 0 0 0 .554.647h3.882c.46 0 .85-.334.922-.788.06-.26.76-4.852.816-5.09a.932.932 0 0 1 .923-.788h.58c3.76 0 6.705-1.528 7.565-5.946.36-1.847.174-3.388-.777-4.471z"/></svg><span>Donate with PayPal</span></a>
+        </div>
+        <div class="pabeholder">
+          <div class="pabe play-gate" id="play-wrap">
+            <button type="button" class="play-overlay" id="play-btn" aria-label="Click to play">Click to play</button>
+          </div>
+          <template id="player-tpl">
+            <iframe
+              class="pabe"
+              title="DASH 45 — Arduboy Simulator"
+              src="https://T-arg.github.io/ardens-web/?fg=fefefd&amp;bg=5d4c4b&amp;blah=https://raw.githubusercontent.com/T-arg/ID-45-DASH-45/refs/heads/main/DASH_AB/build/arduino.avr.leonardo/DASH_AB.ino.hex&amp;g=none&amp;z=1"
+              allow="fullscreen; autoplay"></iframe>
+          </template>
+          <div class="hexlinkholder">
+            <a
+              class="hexlink"
+              id="hex-download"
+              title="Download DASH_AB.ino.hex"
+              href="https://raw.githubusercontent.com/T-arg/ID-45-DASH-45/refs/heads/main/DASH_AB/build/arduino.avr.leonardo/DASH_AB.ino.hex"
+              download="DASH_AB.ino.hex">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#5d4c4b" d="M12 3a1 1 0 0 1 1 1v9.6l2.3-2.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L11 13.6V4a1 1 0 0 1 1-1zm-7 14a1 1 0 0 1 1 1v2h12v-2a1 1 0 1 1 2 0v3H4v-3a1 1 0 0 1 1-1z"/>
+              </svg>
+              download
+            </a>
+            <a
+              class="ardutitle"
+              href="https://T-arg.github.io/ardens-web/?fg=fefefd&amp;bg=5d4c4b&amp;blah=https://raw.githubusercontent.com/T-arg/ID-45-DASH-45/refs/heads/main/DASH_AB/build/arduino.avr.leonardo/DASH_AB.ino.hex&amp;g=none&amp;z=1"
+              target="_blank"
+              rel="noopener"
+              title="Created by brow1067">Arduboy Simulator</a>
+            <a
+              class="fullscreenlink"
+              href="https://T-arg.github.io/ardens-web/?fg=fefefd&amp;bg=5d4c4b&amp;blah=https://raw.githubusercontent.com/T-arg/ID-45-DASH-45/refs/heads/main/DASH_AB/build/arduino.avr.leonardo/DASH_AB.ino.hex&amp;g=none&amp;z=1"
+              target="_blank"
+              rel="noopener"
+              title="Play fullscreen">
+              fullscreen
+              <svg class="smallbuttons" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#5d4c4b" d="M4 4h7v2H6v5H4V4zm9 0h7v7h-2V6h-5V4zM4 13h2v5h5v2H4v-7zm14 0h2v7h-7v-2h5v-5z"/>
+              </svg>
+            </a>
+          </div>
+        </div>
+        <p class="kbd-hint">
+          <kbd>←</kbd> <kbd>→</kbd> steer ·
+          <kbd>A</kbd> / <kbd>Z</kbd> gas ·
+          <kbd>B</kbd> / <kbd>S</kbd> / <kbd>X</kbd> brake
+        </p>
+        <div class="bmc-wrap">
+          <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="TEAMarg" data-color="#5d4c4b" data-emoji="☕" data-font="Cookie" data-text="Cool game? Buy us a coffee" data-outline-color="#fefefd" data-font-color="#fefefd" data-coffee-color="#FFDD00"></script>
+          <a class="pp-btn" target="_blank" rel="noopener noreferrer" href="https://paypal.me/TEAMargJO3RI" title="Donate with PayPal"><svg class="pp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106zm14.146-14.42a3.35 3.35 0 0 0-.607-.541c-.013.076-.026.175-.041.254-.93 4.778-4.005 7.201-9.138 7.201h-2.19a.563.563 0 0 0-.556.479l-1.187 7.527h-.506l-.24 1.516a.56.56 0 0 0 .554.647h3.882c.46 0 .85-.334.922-.788.06-.26.76-4.852.816-5.09a.932.932 0 0 1 .923-.788h.58c3.76 0 6.705-1.528 7.565-5.946.36-1.847.174-3.388-.777-4.471z"/></svg><span>Donate with PayPal</span></a>
+        </div>
+      </div>
+
+      <h2>The game</h2>
+      <p>
+        DASH 45 is a brand new futuristic pod racer for the Arduboy, in real 3D. Race over the surface of a
+        crystal planet, on tracks that climb, dive, roll over in a corkscrew and go head over heels
+        through a loop.
+      </p>
+      <p>
+        Objective: three laps, and cross the line first. Do it eight times in a row in the campaign and you
+        are the champion.
+      </p>
+      <div class="shots">
+        <figure class="shot pixel"><img src="images/screen-teamarg.png" alt="The TEAM a.r.g. logo" width="384" height="192" loading="lazy"><figcaption>Switch it on: TEAM a.r.g., and you are ready to race.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/screen-title.png" alt="The title screen with the menu FREE, CAMPAIGN, CONF and BOOT" width="384" height="192" loading="lazy"><figcaption>The title screen. The game plays a demo behind the logo.</figcaption></figure>
+      </div>
+
+      <h2>Menu</h2>
+      <p>
+        The title shows <strong>FREE · CAMPAIGN · CONF · BOOT</strong>. Use <strong>Left</strong> and
+        <strong>Right</strong> to highlight a word, <strong>A</strong> to open it and
+        <strong>B</strong> to go back.
+      </p>
+      <dl class="controls">
+        <dt>FREE</dt>
+        <dd>One race, on any track and with any pod you have opened. <strong>Left</strong> / <strong>Right</strong> picks the track (and plays its song), <strong>Up</strong> / <strong>Down</strong> picks the pod, <strong>A</strong> starts.</dd>
+        <dt>CAMPAIGN</dt>
+        <dd>The championship. This is how you open new tracks and pods (see below).</dd>
+        <dt>CONF</dt>
+        <dd>Sound effects (SFX) and music, each on or off. <strong>Left</strong> / <strong>Right</strong> picks one, <strong>A</strong> switches it. The game remembers it.</dd>
+        <dt>BOOT</dt>
+        <dd>For putting another game on your Arduboy (see the end of this page).</dd>
+      </dl>
+      <div class="shots">
+        <figure class="shot pixel"><img src="images/screen-free.png" alt="FREE: the track VIPER and pod 1, both with an open lock" width="384" height="192" loading="lazy"><figcaption>FREE. An <strong>open lock</strong> means that this track or pod is yours.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/screen-locked.png" alt="FREE: the mirrored track SUMMIT with a closed lock" width="384" height="192" loading="lazy"><figcaption>A <strong>closed lock</strong> means not yet. The little <strong>mirror sign</strong> after the name means that the track is mirrored.</figcaption></figure>
+      </div>
+
+      <h2>Racing</h2>
+      <dl class="controls">
+        <dt>A</dt>
+        <dd>Gas. Hold it.</dd>
+        <dt>B</dt>
+        <dd>Brake.</dd>
+        <dt>Left / Right</dt>
+        <dd>Steer. Every bend pushes you to the outside, harder the faster you go: steer into it, and let go of the gas when it is tight.</dd>
+        <dt>After the race</dt>
+        <dd>Your pod drives on by itself and the bar shows your result. <strong>B</strong> goes on.</dd>
+      </dl>
+      <div class="shots">
+        <figure class="shot pixel"><img src="images/start.gif" alt="The countdown at the start" width="256" height="128" loading="lazy"><figcaption>The start: O, OO, OOO, GO! The gas does nothing until GO, and you start last of four.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/screen-wrecked.png" alt="Wrecked" width="384" height="192" loading="lazy"><figcaption>No shield left: wrecked.</figcaption></figure>
+      </div>
+
+      <h2>On the screen</h2>
+      <figure class="shot pixel hud"><img src="images/hud.png" alt="The race screen: lap and place at the top, speed, fuel and shield at the bottom" width="720" height="440" loading="lazy"><figcaption>Everything you need during the race.</figcaption></figure>
+      <dl class="controls">
+        <dt>Lap</dt>
+        <dd>The lap you are in. A race is 3 laps.</dd>
+        <dt>Place</dt>
+        <dd>Your place, out of 4 pods.</dd>
+        <dt>Speed</dt>
+        <dd>In km/h, and as a row of steps behind the S. The three tall steps are for turbo speed.</dd>
+        <dt>Fuel</dt>
+        <dd>The bar behind the F. The dots are what you have used.</dd>
+        <dt>Shield</dt>
+        <dd>Twelve small blocks. No blocks left means you are wrecked.</dd>
+      </dl>
+
+      <h2>On the road</h2>
+      <div class="shots">
+        <figure class="shot pixel"><img src="images/fuel.gif" alt="Driving over a fuel zebra" width="256" height="128" loading="lazy"><figcaption><strong>Fuel zebra.</strong> Black stripes on one side of the road, twice a lap. Drive over them to fill up, but they slow you down.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/turbo.gif" alt="A turbo pad and the speed lines" width="256" height="128" loading="lazy"><figcaption><strong>Turbo pad.</strong> A black arrow. Hit it for over a second and a half of boost, up to one and a half times your top speed.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/corkscrew.gif" alt="Driving through the corkscrew" width="256" height="128" loading="lazy"><figcaption><strong>Corkscrew.</strong> Every track has one. The road rolls all the way over, and you roll with it.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/loop.gif" alt="Driving through a loop" width="256" height="128" loading="lazy"><figcaption><strong>Loop.</strong> On VIPER, HYPERLOOP, PULSE and SLINGSHOT. The road goes straight up in front of you: just hold the gas.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/narrow.gif" alt="Driving through a narrow passage" width="256" height="128" loading="lazy"><figcaption><strong>Narrow passage.</strong> Every track has one or two. The road suddenly gets a lot smaller, so get to the middle in time.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/rivals.gif" alt="A TWIN overtakes you in a bend" width="256" height="128" loading="lazy"><figcaption><strong>Rivals.</strong> Three of them, and they start in front of you. Pass them with some room.</figcaption></figure>
+      </div>
+
+      <h2>Fuel</h2>
+      <p>
+        A full tank lasts about a lap and a half, and a race is three laps, so you have to refuel. The faster you
+        go, the faster it burns. When the tank is empty you don’t stop, but you crawl along at about
+        70 km/h. A turbo burns no extra fuel.
+      </p>
+
+      <h2>Shield</h2>
+      <p>
+        Scraping the rail or bumping another pod costs shield and speed. The faster you hit the
+        rail, the more it hurts, and sliding along it keeps hurting. The shield does not come back
+        during the race. When it is empty you are wrecked and the race is over, unless you still
+        slide over the finish line in your last lap: then it counts.
+      </p>
+
+      <h2>Campaign</h2>
+      <p>
+        Pick a pod with <strong>Up</strong> / <strong>Down</strong> and press <strong>A</strong>. You keep that pod for the
+        whole campaign. Then race the eight tracks in order, and <strong>win every race</strong>.
+      </p>
+      <ul class="tips">
+        <li>You may finish <strong>second once</strong>. The bar says <strong>2ND OK</strong> and you go on.</li>
+        <li>Second again, third, fourth or wrecked is <strong>RACE OVER</strong>: the campaign starts again from race 1. Everything you opened stays open.</li>
+        <li>Get through the eighth race and you are the <strong>CHAMPION</strong>. That opens NOVA, every track, and all eight tracks <strong>mirrored</strong>: sixteen tracks in FREE.</li>
+        <li>After that the campaign has <strong>sixteen races</strong>, the mirrored tracks too, with two second places allowed. Win that one as well and you are <strong>2X CHAMPION</strong>.</li>
+      </ul>
+      <p>The game saves after every race, so you can switch off and go on later.</p>
+      <div class="shots three">
+        <figure class="shot pixel"><img src="images/screen-campaign.png" alt="The campaign screen before race 3 of 8" width="384" height="192" loading="lazy"><figcaption>Before a race: the next track, and which race it is.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/screen-next.png" alt="After a win: P1 NEXT and ITEM with an open lock" width="384" height="192" loading="lazy"><figcaption>Won, and on to the next race. <strong>ITEM</strong> with an open lock: you opened something new.</figcaption></figure>
+        <figure class="shot pixel"><img src="images/screen-champion.png" alt="After the last race: P1 CHAMPION" width="384" height="192" loading="lazy"><figcaption>Champion!</figcaption></figure>
+      </div>
+
+      <h2>Pods</h2>
+      <p>Your three rivals fly TETRA, DIAMOND, TWIN and FORK, starting with the pod after yours. Speed is the top speed in km/h.</p>
+      <div class="big-grid pods">
+        <article class="big-card">
+          <img src="images/pod-tetra.png" alt="TETRA" width="480" height="288" loading="lazy">
+          <div>
+            <h3>TETRA</h3>
+            <p>POD 1. The all-rounder: good at everything, no weak spot. Start with this one.</p>
+            <p class="opens">Open from the start</p>
+            <div class="stats"><span>Speed</span><i style="--v:70%"></i><b>321</b><span>Accel.</span><i style="--v:67%"></i><b>6</b><span>Handling</span><i style="--v:79%"></i><b>11</b></div>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/pod-diamond.png" alt="DIAMOND" width="480" height="288" loading="lazy">
+          <div>
+            <h3>DIAMOND</h3>
+            <p>POD 2. The grippy one: the slowest on the straights, but it holds the road in every bend.</p>
+            <p class="opens">Open from the start</p>
+            <div class="stats"><span>Speed</span><i style="--v:47%"></i><b>296</b><span>Accel.</span><i style="--v:78%"></i><b>7</b><span>Handling</span><i style="--v:93%"></i><b>13</b></div>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/pod-twin.png" alt="TWIN" width="480" height="288" loading="lazy">
+          <div>
+            <h3>TWIN</h3>
+            <p>POD 3. Two hulls, steady in the bends and quick off the line.</p>
+            <p class="opens">Opens after race 3 of the campaign</p>
+            <div class="stats"><span>Speed</span><i style="--v:60%"></i><b>310</b><span>Accel.</span><i style="--v:89%"></i><b>8</b><span>Handling</span><i style="--v:86%"></i><b>12</b></div>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/pod-fork.png" alt="FORK" width="480" height="288" loading="lazy">
+          <div>
+            <h3>FORK</h3>
+            <p>POD 4. A fast all-rounder, but it asks for more steering.</p>
+            <p class="opens">Opens after race 6 of the campaign</p>
+            <div class="stats"><span>Speed</span><i style="--v:83%"></i><b>335</b><span>Accel.</span><i style="--v:67%"></i><b>6</b><span>Handling</span><i style="--v:71%"></i><b>10</b></div>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/pod-nova.png" alt="NOVA" width="480" height="288" loading="lazy">
+          <div>
+            <h3>NOVA</h3>
+            <p>POD 5. The super pod: the best at everything. Your rivals never get one.</p>
+            <p class="opens">Opens when you are champion</p>
+            <div class="stats"><span>Speed</span><i style="--v:100%"></i><b>353</b><span>Accel.</span><i style="--v:100%"></i><b>9</b><span>Handling</span><i style="--v:100%"></i><b>14</b></div>
+          </div>
+        </article>
+      </div>
+
+      <h2>Tracks</h2>
+      <p>Each track has its own song, and your rivals get a little faster with every track. The grey parts of the road are the corkscrews and the loops, and the small arrows show which way you race.</p>
+      <ul class="legend">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#5d4c4b"/><g fill="none" stroke="#fefefd" stroke-width="2"><path fill="#fefefd" stroke="none" d="M6 6h3v3H6zM12 6h3v3h-3zM9 9h3v3H9zM15 9h3v3h-3zM6 12h3v3H6zM12 12h3v3h-3zM9 15h3v3H9zM15 15h3v3h-3z"/></g></svg>start / finish</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#5d4c4b"/><g fill="none" stroke="#fefefd" stroke-width="2"><path d="M6 8h12M6 12h12M6 16h12"/></g></svg>fuel zebra</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#5d4c4b"/><g fill="none" stroke="#fefefd" stroke-width="2"><path fill="#fefefd" stroke="none" d="M6 6.5l6 5.5-6 5.5zM12.5 6.5l6 5.5-6 5.5z"/></g></svg>turbo pad</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#5d4c4b"/><g fill="none" stroke="#fefefd" stroke-width="2"><path d="M4 12q4-9 8 0t8 0M4 12q4 9 8 0t8 0"/></g></svg>corkscrew</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#5d4c4b"/><g fill="none" stroke="#fefefd" stroke-width="2"><circle cx="12" cy="11" r="4.6"/><path d="M5 16.5h14"/></g></svg>loop</li>
+      </ul>
+      <div class="big-grid">
+        <article class="big-card">
+          <img src="images/track-1.png" alt="Map of INFINITY" width="440" height="260" loading="lazy">
+          <div>
+            <h3>1. INFINITY</h3>
+            <p>A big figure eight with a corkscrew where it crosses itself. The place to learn the game.</p>
+            <p class="opens">Open from the start</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-2.png" alt="Map of VIPER" width="440" height="260" loading="lazy">
+          <div>
+            <h3>2. VIPER</h3>
+            <p>Snakes from one hairpin into the next, then throws you through a loop just before the line.</p>
+            <p class="opens">Open from the start</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-3.png" alt="Map of ZIGZAG" width="440" height="260" loading="lazy">
+          <div>
+            <h3>3. ZIGZAG</h3>
+            <p>Hairpin after hairpin, over some of the biggest hills in the game.</p>
+            <p class="opens">Open from the start</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-4.png" alt="Map of RAZORBACK" width="440" height="260" loading="lazy">
+          <div>
+            <h3>4. RAZORBACK</h3>
+            <p>Hardly ever straight, never flat, with three turbo pads to make it worse.</p>
+            <p class="opens">Open from the start</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-5.png" alt="Map of HYPERLOOP" width="440" height="260" loading="lazy">
+          <div>
+            <h3>5. HYPERLOOP</h3>
+            <p>Two long straights and two long bends: a corkscrew, a loop and a lot of speed.</p>
+            <p class="opens">Opens after race 2 of the campaign</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-6.png" alt="Map of SUMMIT" width="440" height="260" loading="lazy">
+          <div>
+            <h3>6. SUMMIT</h3>
+            <p>Three hairpins up the mountain, then one long sweep all the way back down.</p>
+            <p class="opens">Opens after race 4 of the campaign</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-7.png" alt="Map of PULSE" width="440" height="260" loading="lazy">
+          <div>
+            <h3>7. PULSE</h3>
+            <p>Fast and open, with a loop right after the second fuel zebra. Mind the narrow bits.</p>
+            <p class="opens">Opens after race 6 of the campaign</p>
+          </div>
+        </article>
+        <article class="big-card">
+          <img src="images/track-8.png" alt="Map of SLINGSHOT" width="440" height="260" loading="lazy">
+          <div>
+            <h3>8. SLINGSHOT</h3>
+            <p>The biggest hills of all, up and down like a roller coaster, with a loop to finish it off.</p>
+            <p class="opens">Opens when you are champion</p>
+          </div>
+        </article>
+      </div>
+
+      <h2>Tips</h2>
+      <ul class="tips">
+        <li>Let go of the gas before a tight bend. Hitting the rail costs more speed than lifting does.</li>
+        <li>Skip a fuel zebra when the tank is still nearly full: it only slows you down.</li>
+        <li>After a turbo pad you are much too fast for the next bend. Steer early.</li>
+        <li>Pass your rivals with some room. Every bump costs shield.</li>
+        <li>Try a track in FREE before you race it in the campaign.</li>
+      </ul>
+
+      <h2>Loading another game</h2>
+      <p>
+        DASH 45 uses almost every byte of the Arduboy, so the part that listens to the USB cable had to go.
+        To put another game on your Arduboy, connect the cable and start the upload on your computer,
+        then choose <strong>BOOT</strong> in the menu and press <strong>A</strong> within a few seconds.
+        The Arduboy waits about 8 seconds for the upload. Missed it? The game starts again and you can try once more.
+        Holding <strong>Down</strong> while you switch the Arduboy on works too.
+      </p>
+      <div class="shots">
+        <figure class="shot pixel"><img src="images/screen-boot.png" alt="The BOOT screen" width="384" height="192" loading="lazy"><figcaption>The BOOT screen.</figcaption></figure>
+      </div>
+
+      <p class="links-row">
+        Source and hex:
+        <a href="https://github.com/T-arg/ID-45-DASH-45">T-arg/ID-45-DASH-45</a>
+        · Simulator:
+        <a href="https://github.com/tiberiusbrown/Ardens">Ardens</a>
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <div class="social-links">
+        <a href="https://github.com/T-arg" title="GitHub">GH</a>
+        <a href="https://twitter.com/TEAMarg_org" title="Twitter">𝕏</a>
+      </div>
+      <p>© 2026 TEAM a.r.g. All rights reserved.</p>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var link = document.getElementById('hex-download');
+      if (!link) return;
+      var hexUrl = 'https://raw.githubusercontent.com/T-arg/ID-45-DASH-45/refs/heads/main/DASH_AB/build/arduino.avr.leonardo/DASH_AB.ino.hex';
+
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        fetch(hexUrl)
+          .then(function (res) { if (!res.ok) throw new Error('hex'); return res.blob(); })
+          .then(function (blob) {
+            var url = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }));
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'DASH_AB.ino.hex';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          })
+          .catch(function () {
+            window.location.href = hexUrl;
+          });
+      });
+    })();
+  </script>
+  <script>
+    document.getElementById('play-btn').addEventListener('click', function () {
+      var wrap = document.getElementById('play-wrap');
+      var frame = document.getElementById('player-tpl').content.firstElementChild.cloneNode(true);
+      wrap.replaceWith(frame);
+      frame.focus();
+    });
+  </script>
+</body>
+</html>
